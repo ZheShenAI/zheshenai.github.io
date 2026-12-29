@@ -60,6 +60,7 @@ const btn=(a,l)=>'<button type="button" data-a="'+a+'">'+l+'</button>'
 const submit=l=>'<button class="go">'+l+'</button>'
 const mascot=pose=>'<img class="mascot" src="chibi_'+pose+'.webp" alt="">'
 function login(){
+ forgetDraft()
  applyAppearance()
  threadIndex=-1
  const ios=/iPhone|iPad/.test(navigator.userAgent)
@@ -74,9 +75,60 @@ function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>微信收到后，点右上角「…」→ 分享 → 存储到文件 → 我的 iPhone。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
 }
 const isPicture=src=>typeof src==='string'&&src.startsWith('data:image/jpeg;base64,')
-function gallery(row){
+const cameraIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6.5h4L9 4h6l2 2.5h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>'
+function photoPicker(required){
+ return '<div class="pic-field"><label class="pic-pick"><span>'+cameraIcon+'<img hidden alt="所选照片预览"></span><span><b>拍照或从相册选择</b><small>'+(required?'身材照片':'餐食照片 · 选填')+'　仅保存在本机</small></span><i aria-hidden="true">＋</i><input type="file" name="pic" accept="image/*" '+(required?'required':'')+'></label><div class="pic-actions" hidden>'+btn('previewPic','查看大图')+btn('clearPic','移除照片')+'</div></div>'
+}
+let draftUrl=''
+function forgetDraft(){
+ if(draftUrl)URL.revokeObjectURL(draftUrl)
+ draftUrl=''
+}
+function updatePicker(input){
+ forgetDraft()
+ const field=input.closest('.pic-field'),file=input.files[0],img=field.querySelector('img')
+ if(file){draftUrl=URL.createObjectURL(file);img.src=draftUrl}
+ else img.removeAttribute('src')
+ img.hidden=!file
+ field.querySelector('svg').style.display=file?'none':''
+ field.querySelector('b').textContent=file?'更换照片':'拍照或从相册选择'
+ field.querySelector('i').textContent=file?'›':'＋'
+ field.querySelector('.pic-actions').hidden=!file
+}
+main.addEventListener('change',e=>{if(e.target.matches('#log input[name=pic]'))updatePicker(e.target)})
+function recordImages(row){
  const images=row.photo?[{src:row.photo,label:row.photoLabel},...(row.pictures||[])]:row.pictures||[]
- return images.filter(im=>isPicture(im.src)).map(im=>(im.label?'<small>'+esc(im.label)+'</small>':'')+'<img loading="lazy" class="photo" src="'+esc(im.src)+'" alt="记录照片">').join('')
+ return images.filter(im=>isPicture(im.src))
+}
+function gallery(row){
+ const count=recordImages(row).length
+ return count?'<button type="button" class="pic-link" data-a="photo:'+row.i+'">'+cameraIcon+'查看照片 · '+count+' 张</button>':''
+}
+function showPictures(images,title){
+ if(!images.length)return
+ const dialog=document.createElement('dialog')
+ dialog.className='pic-view'
+ dialog.setAttribute('aria-label','查看照片')
+ dialog.innerHTML='<header><b></b><button type="button" autofocus>关闭</button></header><div class="pic-area"><img alt="记录照片"></div><footer><button type="button">上一张</button><span></span><button type="button">下一张</button></footer>'
+ const [close,prev,next]=dialog.querySelectorAll('button'),img=dialog.querySelector('img')
+ let index=0
+ function show(i){
+  index=i
+  const item=images[i]
+  dialog.querySelector('b').textContent=item.label||title
+  img.src=item.src
+  img.alt=item.label||title
+  dialog.querySelector('span').textContent=(i+1)+' / '+images.length
+  prev.disabled=i===0;next.disabled=i===images.length-1
+  dialog.querySelector('footer').hidden=images.length===1
+ }
+ prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1)
+ close.onclick=()=>dialog.close()
+ dialog.onclick=e=>{if(e.target===dialog||e.target===img)dialog.close()}
+ const hide=()=>{if(document.hidden)dialog.close()}
+ document.addEventListener('visibilitychange',hide)
+ dialog.onclose=()=>{document.removeEventListener('visibilitychange',hide);dialog.remove()}
+ document.body.append(dialog);show(0);dialog.showModal()
 }
 function profileSummary(){
  const fields=[data.sex==='male'?'男':data.sex==='female'?'女':'',data.birthDate,data.weightKg?data.weightKg+' kg':'',({sedentary:'久坐',light:'轻度活动',moderate:'中度活动'})[data.activityLevel]]
@@ -104,6 +156,18 @@ function overview(rows,today,meals,total,days,goal,tip,week){
 }
 const portraitStyle=document.createElement('style')
 portraitStyle.textContent=`
+.pic-field{margin:8px 0 15px}
+.pic-pick{position:relative;display:flex;align-items:center;gap:12px;margin:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(110deg,var(--wash),var(--ice));overflow:hidden}
+.pic-pick:focus-within,.pic-pick:active{border-color:var(--rose)}
+.pic-pick input{position:absolute;inset:0;opacity:0;height:100%;width:100%;margin:0;padding:0;cursor:pointer}
+.pic-pick span:first-child{display:grid;place-items:center;background:var(--card);color:var(--rose);border-radius:12px;width:46px;height:46px;flex:none}
+.pic-pick svg{width:25px;height:25px}.pic-pick img{width:46px;height:46px;object-fit:cover;border-radius:12px}
+.pic-pick b{font-size:16px}.pic-pick small{display:block;font-size:12px;margin-top:2px}.pic-pick i{margin-left:auto;font:22px system-ui;color:var(--rose)}
+.pic-actions:not([hidden]){display:flex;gap:8px;margin-top:6px}.pic-actions button{flex:1;font-size:14px;min-height:44px}.pic-actions button:last-child{color:var(--rose);background:var(--wash)}
+.pic-link{display:inline-flex;align-items:center;gap:8px;vertical-align:middle;background:var(--wash);color:var(--rose);margin-right:8px;font-size:15px;padding:8px 14px}.pic-link svg{width:20px;height:20px}
+.pic-view{width:min(94vw,680px);max-width:none;max-height:92dvh;border:0;padding:0;background:var(--card);color:var(--ink);border-radius:16px}.pic-view::backdrop{background:rgba(10,16,30,.85)}
+.pic-view header,.pic-view footer:not([hidden]){display:flex;justify-content:space-between;align-items:center;padding:8px 12px;gap:10px}.pic-view header b{min-width:0;overflow-wrap:anywhere}.pic-view button{flex:none;min-height:44px}.pic-view img{display:block;width:100%;max-height:62vh;object-fit:contain;background:#151922;cursor:zoom-out}body:has(.pic-view[open]){overflow:hidden}
+
 body{--rose:#ba336c;--wash:var(--tint);--ice:var(--card)}
 @supports(color:light-dark(white,black)){body{--rose:light-dark(#bc2365,#ff98c6);--wash:light-dark(#fcedf4,#382639);--ice:light-dark(#eef4ff,#202d43);--bg:light-dark(#f6f8fb,#111822);--ink:light-dark(#202b3b,#eef3ff);--card:light-dark(#fff,#1b2532);--mut:light-dark(#596678,#bdc9dc);--line:light-dark(#e2e7ef,#354155)}}
 body{font-family:'Times New Roman','Kaiti SC',KaiTi,STKaiti,serif;padding-inline:clamp(10px,3.5vw,18px)}
@@ -119,6 +183,7 @@ nav{z-index:2;background:light-dark(#eff4fa,#18212d)}nav button{padding:4px;min-
 `
 document.head.append(portraitStyle)
 function draw(p=page){
+ forgetDraft()
  applyAppearance(data.appearance)
  page=p;err.textContent='';if(link)URL.revokeObjectURL(link)
  const rows=data.rows,week=rows.filter(r=>r.date>=date(-6)&&r.date<=date()),today=week.filter(r=>r.date===date())
@@ -134,7 +199,7 @@ function draw(p=page){
  field('title','运动名称','text','','required')+field('minutes','时长（分钟）','number','','min=1 max=1440 required'),
  num('weight','体重（kg）',1000,'',0.1)+num('waist','腰围（cm）',500,'',1)+num('sleep','睡眠（小时）',24)+num('fatigue','疲劳（1 轻至 5 重）',5,'',1),
  '<label>角度<select name="title"><option>正面</option><option>侧面</option><option>背面</option><option>其他</option></select></label>'
- ][kind]+([0,3].includes(kind)?field('pic','照片 · 本机压缩保存','file','','accept="image/*" '+(kind===3?'required':'')):'')+field('note','备注（选填）')+submit('保存记录')+'</form></section>'
+ ][kind]+([0,3].includes(kind)?photoPicker(kind===3):'')+field('note','备注（选填）')+submit('保存记录')+'</form></section>'
  if(p===2){
   h+=conversationPanel()
  const tired=new Set(week.filter(r=>+r.fatigue>=4).map(r=>r.date)).size
@@ -225,7 +290,11 @@ async function run(fn){
 }
 main.onsubmit=e=>{e.preventDefault();run(()=>submitForm(e.target))}
 main.onclick=e=>{
- const a=e.target.dataset.a;if(!a)return
+ const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return
+ if(a==='clearPic'){const input=main.querySelector('#log [name=pic]');input.value='';updatePicker(input);input.focus();return}
+ if(a==='previewPic'){if(draftUrl)showPictures([{src:draftUrl}],'照片预览');return}
+ if(a.startsWith('photo:')){const row=data.rows[Number(a.slice(6))];if(row)showPictures(recordImages(row),row.date+' · '+(row.title||kinds[row.kind]));return}
+
  run(async()=>{
  if(a.startsWith('chat:'))return chatAction(a.slice(5))
  if(a==='lock'){if(link)URL.revokeObjectURL(link);data=key=null;ordered=[];page=0;return login()}
