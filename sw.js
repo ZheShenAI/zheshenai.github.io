@@ -1,7 +1,7 @@
 const scope = self.registration.scope
 const prefix = 'zhe13-pages:' + scope + ':'
-const cacheName = prefix + '8'
-const assets = ['index.html', 'app.js', 'model.js', 'icon.png', 'app.webmanifest',
+const cacheName = prefix + '9'
+const assets = ['index.html', 'fitness.js', 'app.js', 'model.js', 'icon.png', 'app.webmanifest',
   'chibi_wave.webp', 'chibi_full.webp', 'chibi_ok.webp', 'chibi_camera.webp', 'chibi_typing.webp', 'chibi_serious.webp']
   .map(file => new URL(file, scope).href)
 
