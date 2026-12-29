@@ -14,6 +14,7 @@ async function unlock(bytes,p){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},k,bytes.slice(28))
  const d=JSON.parse(new TextDecoder().decode(plain))
  if(d?.v!==13||!Array.isArray(d.rows))throw Error('请使用哲神手机加密包')
+ validateExtras(d)
  for(const r of d.rows){
   if(!r||![0,1,2,3].includes(r.kind)||typeof r.date!=='string'||(r.pictures!=null&&!Array.isArray(r.pictures)))throw Error('记录格式不正确，未导入')
   if((r.photo!=null&&!isPicture(r.photo))||r.pictures?.some(x=>!isPicture(x?.src)))throw Error('照片格式不正确，未导入')
@@ -59,6 +60,8 @@ const btn=(a,l)=>'<button type="button" data-a="'+a+'">'+l+'</button>'
 const submit=l=>'<button class="go">'+l+'</button>'
 const mascot=pose=>'<img class="mascot" src="chibi_'+pose+'.webp" alt="">'
 function login(){
+ applyAppearance()
+ threadIndex=-1
  const ios=/iPhone|iPad/.test(navigator.userAgent)
  if(ios&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches&&!box){
   main.innerHTML='<small>神也怕哲神　·　iPhone</small><article>'+mascot('wave')+'<h1>添加到主屏幕</h1><p>先安装，再导入或新建档案</p></article><section><h2>在 Safari 中操作</h2><p>1　点分享，选择「添加到主屏幕」。</p><p>2　打开「作为网页 App 打开」，点添加。</p><p>3　从主屏幕打开「哲神」，等到离线资源就绪。</p></section><p>请从主屏幕打开后创建档案或恢复备份。主屏幕和 Safari 的数据可能互相独立。</p><small id="ready">准备离线资源中…</small>'
@@ -81,6 +84,7 @@ function profileSummary(){
 }
 const group=()=>'<div class="grid">'+kinds.map((x,i)=>btn('k'+i,'＋ '+x)).join('')+'</div>'
 function draw(p=page){
+ applyAppearance(data.appearance)
  page=p;err.textContent='';if(link)URL.revokeObjectURL(link)
  const rows=data.rows,week=rows.filter(r=>r.date>=date(-6)&&r.date<=date()),today=week.filter(r=>r.date===date())
  const total=(a,k)=>Math.round(a.reduce((s,r)=>s+(+r[k]||0),0)*10)/10
@@ -97,12 +101,14 @@ function draw(p=page){
  '<label>角度<select name="title"><option>正面</option><option>侧面</option><option>背面</option><option>其他</option></select></label>'
  ][kind]+([0,3].includes(kind)?field('pic','照片 · 本机压缩保存','file','','accept="image/*" '+(kind===3?'required':'')):'')+field('note','备注（选填）')+submit('保存记录')+'</form></section>'
  if(p===2){
+  h+=conversationPanel()
  const tired=new Set(week.filter(r=>+r.fatigue>=4).map(r=>r.date)).size
  h+='<article>'+mascot('typing')+'<h2>本地分析</h2><p>'+tip+'</p></article>'+progress+'<section>近七天有 '+new Set(week.filter(r=>r.kind===0).map(r=>r.date)).size+' 天记录饮食。<p>'+(tired>=2?'有 '+tired+' 天疲劳评分达到 4 分，请核对恢复情况。':'疲劳高分记录不足两天，暂不判断趋势。')+'</p>'+btn('4','调整目标')+'</section><small>打开时根据记录计算，未调用在线模型。</small>'
  }
 
  if(p===3)h+='<p>共 '+rows.length+' 条</p><div id="history"></div>'+btn('more','查看更多')
  if(p===4){
+ h+=settingsPanel()
  link=URL.createObjectURL(new Blob([box],{type:'application/octet-stream'}))
  h+='<section><form autocomplete="off" id="profile">'+profileSummary()+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（天）','number',goal,'required min=1 max=7')+submit('保存目标与画像')+'</form></section><section><div class="hint">'+mascot('serious')+'<h2>数据安全</h2></div><p>包含当前全部记录和照片。新手机导入后，用当前档案密码解锁。每次导出只包含当时的数据。</p><a download="哲神-'+date()+'.z13" href="'+link+'">导出加密包（备份或换机）</a></section>'+restore()+'<details><summary>导入 V1.2 健康摘要</summary><p>选择电脑版「系统设置 → 数据管理」导出的明文 JSON。导入餐食、运动、训练组、身体指标和身高，不含原图。请妥善保管原文件。</p><form autocomplete="off" id="import">'+field('file','健康摘要','file','','required accept=".json"')+submit('预览导入数量')+'</form></details><small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
  }
@@ -139,6 +145,7 @@ function convert(r){
 }
 async function submitForm(form){
  const f=Object.fromEntries(new FormData(form))
+ if(form.id==='memory'||form.id==='provider'||form.id==='chooseModel'||form.id==='question'||form.id==='extras')return companionSubmit(form,f)
  if(form.id==='entry'){
  if(box)[key,data]=await unlock(box,f.pw)
  else{
@@ -155,10 +162,11 @@ async function submitForm(form){
  const counts=kinds.map((_,i)=>d.rows.filter(r=>r.kind===i).length)
  const photos=d.rows.reduce((n,r)=>n+Number(!!r.photo)+(r.pictures?.length||0),0)
  err.textContent=''
- const summary='共 '+d.rows.length+' 条记录，'+photos+' 张照片。\n餐食 '+counts[0]+' · 身体与睡眠 '+counts[2]+' · 运动 '+counts[1]+' · 独立照片 '+counts[3]
+ const summary='共 '+d.rows.length+' 条记录，'+photos+' 张照片。\n餐食 '+counts[0]+' · 身体与睡眠 '+counts[2]+' · 运动 '+counts[1]+' · 独立照片 '+counts[3]+'\n'+extrasSummary(d)
  if(!confirm(summary+'\n导入后用这个包的密码解锁。'+(box?'\n注意：将替换本机档案，不合并。请先备份，确认继续？':'\n确认导入？')))return
  await storeVault(bytes,k,d)
  navigator.storage?.persist?.().catch(()=>{})
+ threadIndex=-1
  return draw(0)
  }
  if(form.id==='profile'){await save({...data,...f});return draw(0)}
@@ -184,6 +192,7 @@ main.onsubmit=e=>{e.preventDefault();run(()=>submitForm(e.target))}
 main.onclick=e=>{
  const a=e.target.dataset.a;if(!a)return
  run(async()=>{
+ if(a.startsWith('chat:'))return chatAction(a.slice(5))
  if(a==='lock'){if(link)URL.revokeObjectURL(link);data=key=null;ordered=[];page=0;return login()}
  if(a==='more')return more()
  if(a.startsWith('d')){if(confirm('删除这条记录？')){await save({...data,rows:data.rows.filter((_,i)=>i!==+a.slice(1))});draw(3)}return}
@@ -191,7 +200,170 @@ main.onclick=e=>{
  draw(+a)
  })
 }
+
+
+
+let threadIndex=-1
+const protocols={'openai-completions':'Chat Completions 兼容','openai-responses':'Responses','anthropic-messages':'Anthropic Messages','google-generative-ai':'Google Gemini'}
+function applyAppearance(v){
+ document.documentElement.dataset.theme=['dark','light'].includes(v?.theme)?v.theme:'auto'
+ document.documentElement.classList.toggle('no-character',v?.character==='off')
+}
+function checkedBase(value){
+ const u=new URL(value)
+ if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('请用不带账号、参数和片段的 HTTPS 服务地址')
+ return u.href.replace(/\/+$/,'')
+}
+function validateExtras(d){
+ const invalid=()=>{throw Error('对话、偏好或模型格式不正确，未导入')}
+ d.threads??=[];d.preferences??=[]
+ if(!Array.isArray(d.preferences)||!d.preferences.every(x=>typeof x==='string')||!Array.isArray(d.threads))invalid()
+ for(const t of d.threads)if(typeof t?.title!=='string'||typeof t.updated!=='string'||!Array.isArray(t.turns)||
+  !t.turns.every(v=>typeof v?.question==='string'&&typeof v.answer==='string'))invalid()
+ if(!d.ai)return
+ const {providers,index,model}=d.ai
+ if(!Array.isArray(providers)||!Number.isInteger(index)||!providers[index])invalid()
+ for(const p of providers){
+  if(typeof p?.name!=='string'||!Object.hasOwn(protocols,p.protocol)||typeof p.base!=='string'||checkedBase(p.base)!==p.base||
+   !Array.isArray(p.models)||!p.models.length||!p.models.every(m=>typeof m==='string'&&m.trim())||
+   (p.secret!=null&&(typeof p.secret!=='string'||p.secret.length<40)))invalid()
+ }
+ if(!providers[index].models.includes(model))invalid()
+}
+function extrasSummary(d){
+ return (d.threads?.length||0)+' 段对话 · '+(d.preferences?.length||0)+' 条记忆 · '+(d.ai?.providers.length||0)+' 个服务商 · '+(d.ai?.providers.filter(p=>p.secret).length||0)+' 个密钥'
+}
+const aad=p=>enc.encode(JSON.stringify(['zhe13-provider',p.base,p.protocol]))
+async function sealToken(p,text,k){
+ const iv=random(12),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(p)},k,enc.encode(text))
+ const bytes=new Uint8Array(12+body.byteLength);bytes.set(iv);bytes.set(new Uint8Array(body),12)
+ let s='';for(const b of bytes)s+=String.fromCharCode(b)
+ return btoa(s)
+}
+async function openToken(p,k){
+ const b=Uint8Array.from(atob(p.secret),c=>c.charCodeAt(0))
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:aad(p)},k,b.slice(12)))
+}
+const check=(name,label)=>'<label class="check"><input type="checkbox" name="'+name+'">'+label+'</label>'
+function settingsPanel(){
+ const {preferences=[],ai}=data
+ const providers=ai?.providers||[]
+ const current=providers[ai?.index]
+ const options=providers.flatMap((p,i)=>p.models.map((m,j)=>'<option value="'+i+':'+j+'" '+(current===p&&ai.model===m?'selected':'')+'>'+esc(p.name+' · '+m)+'</option>')).join('')
+ return '<details id="extraPanel"><summary>从电脑补充导入</summary><p>保留手机健康记录和密码，合并普通对话与记忆。包内有 API 配置时可选择替换。</p><form id="extras" autocomplete="off">'+field('file','选择新导出的 .z13 包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+check('replace','同时导入包内的模型配置和密钥')+submit('预览补充内容')+'</form></details>'+
+ '<details id="memoryPanel"><summary>个人记忆 · '+preferences.length+' 条</summary><form id="memory"><p>每行一条偏好，发送问题时可选是否附带。</p><textarea name="notes" rows="6" maxlength="15000" aria-label="个人记忆">'+esc(preferences.join('\n'))+'</textarea>'+submit('保存记忆')+'</form></details>'+
+ '<details id="modelPanel"><summary>模型服务 · '+esc(ai?.model||'未配置')+'</summary>'+
+ (current?'<p>'+esc(current.base)+'<br>'+esc(protocols[current.protocol])+' · '+(current.secret?'已加密保存密钥':'未保存密钥')+'</p><form id="chooseModel"><label>服务商与模型<select name="choice">'+options+'</select></label>'+submit('设为当前模型')+'</form>'+btn('chat:remove','移除当前服务商'):'')+
+ '<p>使用独立限额密钥。服务商需允许网页直连。解锁后本页可使用密钥，换机备份也会包含密钥。</p><details><summary>新增或更新 API</summary><form autocomplete="off" id="provider">'+field('base','服务商地址','url','','required placeholder="https://…/v1"')+
+ '<label>协议<select name="protocol">'+Object.entries(protocols).map(([id,v])=>'<option value="'+id+'">'+v+'</option>').join('')+'</select></label>'+
+ field('model','模型名称','text','','required maxlength="128"')+field('token','API Key','password','','required maxlength="4096"')+submit('加密保存并选用')+'</form></details></details>'
+}
+function conversationPanel(){
+ const threads=data.threads||[],t=threads[threadIndex],p=data.ai?.providers[data.ai.index]
+ const list=threads.map((v,i)=>({v,i})).sort((a,b)=>Number(!!b.v.pinned)-Number(!!a.v.pinned)||b.v.updated.localeCompare(a.v.updated))
+ let html='<section><header><h2>我的对话</h2>'+btn('chat:new','新对话')+'</header>'
+ if(list.length)html+='<details '+(t?'':'open')+'><summary>历史对话 · '+threads.length+' 段</summary><div style="max-height:290px;overflow:auto">'+list.map(({v,i})=>'<button class="thread" data-a="chat:'+i+'">'+(v.pinned?'置顶 · ':'')+esc(v.title)+'<small>'+esc(v.updated.slice(0,10))+' · '+v.turns.length+' 轮</small></button>').join('')+'</div></details>'
+ if(t){
+  html+='<header><h2>'+esc(t.title)+'</h2>'+btn('chat:pin',t.pinned?'取消置顶':'置顶')+'</header>'
+  const history=t.turns.map(v=>'<div class="turn"><p class="bubble ask">'+esc(v.question)+'</p><div class="bubble">'+esc(v.answer)+'</div></div>')
+  if(history.length>3)html+='<details><summary>更早的 '+(history.length-3)+' 轮</summary>'+history.slice(0,-3).join('')+'</details>'
+  html+=history.slice(-3).join('')
+ }
+ if(p?.secret){
+  html+='<form id="question" autocomplete="off"><label>'+esc(data.ai.model)+'<textarea rows="3" name="question" maxlength="2000" required placeholder="继续问哲神"></textarea></label>'+
+  (t?.turns.length?check('history','附带本对话最近 3 轮'):'')+
+  (data.preferences?.length?check('memory','附带个人记忆（'+data.preferences.length+' 条）'):'')+
+  '<button class="online">预览并发送给模型</button><small>可能产生费用。不会自动发送健康档案或照片。</small></form>'
+ }else html+='<p>历史对话可以离线查看。继续提问需要配置 API。</p>'+btn('chat:settings','设置模型服务')
+ return html+'</section>'
+}
+async function chatAction(action){
+ if(action==='settings'){draw(4);document.querySelector('#modelPanel').open=true;return}
+ if(action==='remove'){
+  if(!confirm('从本机档案移除当前服务商和它的密钥？不会撤销服务商处的密钥。'))return
+  const providers=data.ai.providers.filter((_,i)=>i!==data.ai.index)
+  await save({...data,ai:providers.length?{providers,index:0,model:providers[0].models[0]}:undefined})
+  return chatAction('settings')
+ }
+ if(action==='pin'){
+  const threads=data.threads.map((t,i)=>i===threadIndex?{...t,pinned:!t.pinned}:t)
+  await save({...data,threads})
+ }else threadIndex=action==='new'?-1:Number(action)
+ draw(2)
+}
+function askWorker(payload){
+ return new Promise((resolve,reject)=>{
+  const w=new Worker('./model.js')
+  const end=()=>{clearTimeout(timer);w.terminate()}
+  const fail=()=>{end();reject(Error('连接未成功。请检查网络、服务地址及服务商是否允许网页直连。'))}
+  const timer=setTimeout(fail,60000)
+  w.onerror=fail
+  w.onmessage=({data:r})=>{
+   end()
+   if(r.answer)resolve(r.answer)
+   else if(!r.status)fail()
+   else reject(Error(r.status===401||r.status===403?'模型服务拒绝访问，请核对密钥与权限':r.status===429?'请求受限，请检查额度或稍后再试':'模型没有返回可用回答，请检查协议和模型'))
+  }
+  w.postMessage(payload)
+ })
+}
+async function companionSubmit(form,f){
+ if(form.id==='extras'){
+  const [other,d]=await unlock(new Uint8Array(await f.file.arrayBuffer()),f.pw)
+  if(!d.threads.length&&!d.preferences.length&&!d.ai)throw Error('没有可补充内容，请用更新后的电脑版重新导出')
+  const threads=[...(data.threads||[])],preferences=[...new Set([...(data.preferences||[]),...d.preferences])]
+  const signatures=new Set(threads.map(t=>JSON.stringify(t.turns)))
+  for(const t of d.threads){
+   const sig=JSON.stringify(t.turns)
+   if(!signatures.has(sig)){threads.push(t);signatures.add(sig)}
+  }
+  const replace=!!(f.replace&&d.ai)
+  if(!confirm('包内有 '+extrasSummary(d)+'。\n新增 '+(threads.length-(data.threads?.length||0))+' 段对话、'+(preferences.length-(data.preferences?.length||0))+' 条记忆。'+(replace?'将替换本机模型服务。':'保留本机模型服务。')+'健康记录和密码不变。'))return
+  if(replace)for(const p of d.ai.providers)if(p.secret)p.secret=await sealToken(p,await openToken(p,other),key)
+  await save({...data,threads,preferences,ai:replace?d.ai:data.ai,appearance:data.appearance||d.appearance})
+  threadIndex=-1;draw(4);err.textContent='已补充导入，原健康记录未改动。';return
+ }
+ if(form.id==='memory'){
+  const preferences=[...new Set(f.notes.split('\n').map(v=>v.trim()).filter(Boolean))]
+  await save({...data,preferences});return draw(4)
+ }
+ if(form.id==='chooseModel'){
+  const [index,j]=f.choice.split(':').map(Number)
+  await save({...data,ai:{...data.ai,index,model:data.ai.providers[index].models[j]}})
+  return draw(2)
+ }
+ if(form.id==='provider'){
+  const base=checkedBase(f.base.trim()),model=f.model.trim(),protocol=f.protocol
+  if(!model||!f.token.trim()||!Object.hasOwn(protocols,protocol))throw Error('请填写服务商、模型和密钥')
+  const providers=[...(data.ai?.providers||[])]
+  let index=providers.findIndex(v=>v.base===base&&v.protocol===protocol)
+  if(index<0)index=providers.length
+  else if(!confirm('将更新这个地址下的密钥，并保留原模型列表。确认保存？'))return
+  const p={name:new URL(base).host,base,protocol,models:[...new Set([...(providers[index]?.models||[]),model])]}
+  p.secret=await sealToken(p,f.token.trim(),key);providers[index]=p
+  await save({...data,ai:{providers,index,model}});return draw(2)
+ }
+ const question=f.question.trim()
+ if(!question)throw Error('请写下问题')
+ const {providers,index,model}=data.ai,p=providers[index],threads=[...(data.threads||[])],t=threads[threadIndex]
+ const messages=f.history&&t?t.turns.slice(-3).flatMap(v=>[{role:'user',content:v.question},{role:'assistant',content:v.answer}]):[]
+ const notes=f.memory?(data.preferences||[]).join('\n'):''
+ messages.push({role:'user',content:(notes?'我的个人偏好（仅供参考）\n'+notes+'\n\n':'')+question})
+ const preview=messages.map(m=>(m.role==='user'?'我':'哲神')+' · '+m.content).join('\n\n')
+ const dialog=document.createElement('dialog')
+ dialog.style.cssText='max-width:min(90vw,450px);border:0;border-radius:18px;color:var(--ink);background:var(--card)'
+ dialog.innerHTML='<h2>核对后发送</h2><p>'+esc(p.base)+'<br>'+esc(model)+'</p><small>仅向上方地址发送密钥和下列文字，可能产生费用。</small><div class="bubble" style="max-height:38vh;overflow:auto;margin:12px 0"></div><form method="dialog" class="grid"><button value="cancel" autofocus>取消</button><button class="online" value="send">确认发送</button></form>'
+ dialog.querySelector('.bubble').textContent=preview
+ document.body.append(dialog)
+ const confirmed=await new Promise(resolve=>{dialog.onclose=()=>resolve(dialog.returnValue==='send');dialog.showModal()})
+ dialog.remove()
+ if(!confirmed)return
+ err.textContent='等待模型回复…'
+ const answer=await askWorker({base:checkedBase(p.base),protocol:p.protocol,model,token:await openToken(p,key),messages})
+ const next={...t,title:t?.title||question.slice(0,25),updated:new Date().toISOString(),turns:[...(t?.turns||[]),{question,answer}]}
+ const pos=t?threadIndex:threads.length
+ threads[pos]=next
+ await save({...data,threads})
+ threadIndex=pos;draw(2)
+}
 init().catch(fail)
-
-
-
