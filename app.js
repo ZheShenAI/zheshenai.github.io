@@ -210,7 +210,7 @@ function draw(p=page){
  if(p===4){
  h+=settingsPanel()
  link=URL.createObjectURL(new Blob([box],{type:'application/octet-stream'}))
- h+='<section><form autocomplete="off" id="profile">'+profileSummary()+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（天）','number',goal,'required min=1 max=7')+submit('保存目标与画像')+'</form></section><section><div class="hint">'+mascot('serious')+'<h2>数据安全</h2></div><p>包含当前全部记录和照片。新手机导入后，用当前档案密码解锁。每次导出只包含当时的数据。</p><a download="哲神-'+date()+'.z13" href="'+link+'">导出加密包（备份或换机）</a></section>'+restore()+'<details><summary>导入 V1.2 健康摘要</summary><p>选择电脑版「系统设置 → 数据管理」导出的明文 JSON。导入餐食、运动、训练组、身体指标和身高，不含原图。请妥善保管原文件。</p><form autocomplete="off" id="import">'+field('file','健康摘要','file','','required accept=".json"')+submit('预览导入数量')+'</form></details><small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
+ h+='<section><form autocomplete="off" id="profile">'+profileSummary()+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（天）','number',goal,'required min=1 max=7')+submit('保存目标与画像')+'</form></section><section><div class="hint">'+mascot('serious')+'<h2>数据安全</h2></div><p>包含当前全部记录和照片。新手机导入后，用当前档案密码解锁。每次导出只包含当时的数据。</p><a download="哲神-'+date()+'.z13" href="'+link+'">导出加密包（备份或换机）</a></section>'+restore()+'<small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
  }
  main.innerHTML=h+'<nav>'+tabs.map((t,i)=>btn(i,t)).join('')+'</nav>'
  main.querySelectorAll('nav button')[p].className='on'
@@ -233,15 +233,6 @@ async function photo(file){
  if(!value.startsWith('data:image/jpeg'))throw Error('照片处理失败')
  return value
  }finally{URL.revokeObjectURL(url)}
-}
-function convert(r){
- const rows=[]
- const add=(kind,date,title,rest)=>{if(!/^\d{4}-\d\d-\d\d$/.test(date))throw Error('日期异常');rows.push({kind,date,title,...rest})}
- for(const m of r.meals)add(0,m.localDate,m.description||m.slot,{kcal:m.currentEstimate?.estimate?.bestKcal,protein:m.proteinG})
- for(const e of r.exercises)add(1,e.localDate,e.name||e.category,{minutes:e.durationMin})
- for(const s of r.sets||[])if(s.是否完成!=='否'&&+s.次数>0)add(1,s.日期,s.动作,{note:(s.重量_kg?s.重量_kg+' kg · ':'')+s.次数+' 次'})
- for(const [d,v] of Object.entries(r.days||{}))if(v.体重_kg||v.腰围_cm||v.睡眠时长_h||v.主观疲劳_1至5||v.身体备注)add(2,d,'身体记录',{weight:v.体重_kg,waist:v.腰围_cm,sleep:v.睡眠时长_h,fatigue:v.主观疲劳_1至5,note:v.身体备注})
- return rows
 }
 async function submitForm(form){
  const f=Object.fromEntries(new FormData(form))
@@ -270,14 +261,6 @@ async function submitForm(form){
  return draw(0)
  }
  if(form.id==='profile'){await save({...data,...f});return draw(0)}
- if(form.id==='import'){
- const raw=await f.file.text(),r=JSON.parse(raw).records
- if(!Array.isArray(r?.meals)||!Array.isArray(r?.exercises))throw Error('请选择 V1.2 健康摘要')
- const rows=convert(r),id=String(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(raw))))
- if(data.imported)throw Error('已导入过一份摘要，避免重复计入。')
- if(!confirm('将追加 '+rows.length+' 条记录。仅支持一次初始导入，确认继续？'))return
- await save({...data,rows:data.rows.concat(rows),height:data.height||r.profile?.heightCm,imported:id});return draw(3)
- }
  if(kind===2&&![f.weight,f.waist,f.sleep,f.fatigue,f.note.trim()].some(Boolean))throw Error('请至少填写一项')
  if(f.pic?.size)f.photo=await photo(f.pic)
  delete f.pic
