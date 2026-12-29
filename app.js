@@ -13,12 +13,19 @@ async function unlock(bytes,p){
  const k=await derive(p,bytes.slice(0,16))
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},k,bytes.slice(28))
  const d=JSON.parse(new TextDecoder().decode(plain))
- if(d.v!==13||!Array.isArray(d.rows))throw Error('格式不匹配')
+ if(d?.v!==13||!Array.isArray(d.rows))throw Error('请使用哲神手机加密包')
+ for(const r of d.rows){
+  if(!r||![0,1,2,3].includes(r.kind)||typeof r.date!=='string'||(r.pictures!=null&&!Array.isArray(r.pictures)))throw Error('记录格式不正确，未导入')
+  if((r.photo!=null&&!isPicture(r.photo))||r.pictures?.some(x=>!isPicture(x?.src)))throw Error('照片格式不正确，未导入')
+ }
  return [k,d]
 }
 async function save(d,k=key,s=box?.slice(0,16)||random(16)){
  const iv=random(12),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(d)))
  const bytes=new Uint8Array(28+cipher.byteLength);bytes.set(s);bytes.set(iv,16);bytes.set(new Uint8Array(cipher),28)
+ return storeVault(bytes,k,d)
+}
+async function storeVault(bytes,k,d){
  const rev=crypto.randomUUID()
  await new Promise((ok,no)=>{
   const tx=db.transaction('vault','readwrite'),v=tx.objectStore('vault'),r=v.get('current')
@@ -54,13 +61,24 @@ const mascot=pose=>'<img class="mascot" src="chibi_'+pose+'.webp" alt="">'
 function login(){
  const ios=/iPhone|iPad/.test(navigator.userAgent)
  if(ios&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches&&!box){
-  main.innerHTML='<small>神也怕哲神　·　iPhone</small><article>'+mascot('wave')+'<h1>添加到主屏幕</h1><p>先安装，再创建档案</p></article><section><h2>在 Safari 中操作</h2><p>1　点分享，选择「添加到主屏幕」。</p><p>2　打开「作为网页 App 打开」，点添加。</p><p>3　从主屏幕打开「哲神」，等到离线资源就绪。</p></section><p>请从主屏幕打开后创建档案或恢复备份。主屏幕和 Safari 的数据可能互相独立。</p><small id="ready">准备离线资源中…</small>'
+  main.innerHTML='<small>神也怕哲神　·　iPhone</small><article>'+mascot('wave')+'<h1>添加到主屏幕</h1><p>先安装，再导入或新建档案</p></article><section><h2>在 Safari 中操作</h2><p>1　点分享，选择「添加到主屏幕」。</p><p>2　打开「作为网页 App 打开」，点添加。</p><p>3　从主屏幕打开「哲神」，等到离线资源就绪。</p></section><p>请从主屏幕打开后创建档案或恢复备份。主屏幕和 Safari 的数据可能互相独立。</p><small id="ready">准备离线资源中…</small>'
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.3</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article><section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+restore()+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.3</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
-function restore(){return '<details><summary>恢复 V1.3 加密备份</summary><form autocomplete="off" id="restore">'+field('file','选择 .z13 文件','file','','required')+field('pw','备份密码','password','','required')+submit('核验并恢复')+'</form></details>'}
+function restore(){
+ return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>微信收到后，点右上角「…」→ 分享 → 存储到文件 → 我的 iPhone。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
+}
+const isPicture=src=>typeof src==='string'&&src.startsWith('data:image/jpeg;base64,')
+function gallery(row){
+ const images=row.photo?[{src:row.photo,label:row.photoLabel},...(row.pictures||[])]:row.pictures||[]
+ return images.filter(im=>isPicture(im.src)).map(im=>(im.label?'<small>'+esc(im.label)+'</small>':'')+'<img loading="lazy" class="photo" src="'+esc(im.src)+'" alt="记录照片">').join('')
+}
+function profileSummary(){
+ const fields=[data.sex==='male'?'男':data.sex==='female'?'女':'',data.birthDate,data.weightKg?data.weightKg+' kg':'',({sedentary:'久坐',light:'轻度活动',moderate:'中度活动'})[data.activityLevel]]
+ return fields.some(Boolean)?'<p>迁移时画像 · '+esc(fields.filter(Boolean).join(' · '))+'</p>':''
+}
 const group=()=>'<div class="grid">'+kinds.map((x,i)=>btn('k'+i,'＋ '+x)).join('')+'</div>'
 function draw(p=page){
  page=p;err.textContent='';if(link)URL.revokeObjectURL(link)
@@ -86,7 +104,7 @@ function draw(p=page){
  if(p===3)h+='<p>共 '+rows.length+' 条</p><div id="history"></div>'+btn('more','查看更多')
  if(p===4){
  link=URL.createObjectURL(new Blob([box],{type:'application/octet-stream'}))
- h+='<section><form autocomplete="off" id="profile">'+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（天）','number',goal,'required min=1 max=7')+submit('保存目标与画像')+'</form></section><section><div class="hint">'+mascot('serious')+'<h2>数据安全</h2></div><p>备份包含照片。仅保留在本机时，请存入「我的 iPhone」，勿上传至公开仓库。</p><a download="哲神-'+date()+'.z13" href="'+link+'">保存加密备份</a></section>'+restore()+'<details><summary>导入 V1.2 健康摘要</summary><p>选择电脑版「系统设置 → 数据管理」导出的明文 JSON。导入餐食、运动、训练组、身体指标和身高，不含原图。请妥善保管原文件。</p><form autocomplete="off" id="import">'+field('file','健康摘要','file','','required accept=".json"')+submit('预览导入数量')+'</form></details><small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
+ h+='<section><form autocomplete="off" id="profile">'+profileSummary()+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（天）','number',goal,'required min=1 max=7')+submit('保存目标与画像')+'</form></section><section><div class="hint">'+mascot('serious')+'<h2>数据安全</h2></div><p>包含当前全部记录和照片。新手机导入后，用当前档案密码解锁。每次导出只包含当时的数据。</p><a download="哲神-'+date()+'.z13" href="'+link+'">导出加密包（备份或换机）</a></section>'+restore()+'<details><summary>导入 V1.2 健康摘要</summary><p>选择电脑版「系统设置 → 数据管理」导出的明文 JSON。导入餐食、运动、训练组、身体指标和身高，不含原图。请妥善保管原文件。</p><form autocomplete="off" id="import">'+field('file','健康摘要','file','','required accept=".json"')+submit('预览导入数量')+'</form></details><small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
  }
  main.innerHTML=h+'<nav>'+tabs.map((t,i)=>btn(i,t)).join('')+'</nav>'
  main.querySelectorAll('nav button')[p].className='on'
@@ -96,7 +114,7 @@ function draw(p=page){
 let ordered=[]
 function more(){
  const labels={kcal:'kcal',protein:'g 蛋白质',minutes:'分钟',weight:'kg 体重',waist:'cm 腰围',sleep:'小时睡眠',fatigue:'分疲劳'}
- document.querySelector('#history').insertAdjacentHTML('beforeend',ordered.splice(0,15).map(r=>'<section><small>'+esc(r.date)+' · '+kinds[r.kind]+'</small><h2>'+esc(r.title)+'</h2>'+Object.entries(labels).filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,u])=>esc(r[k])+' '+u).join('　')+'<p>'+esc(r.note)+'</p>'+(r.photo?.startsWith('data:image/jpeg;base64,')?'<img class="photo" src="'+esc(r.photo)+'">':'')+'<button class="danger" data-a="d'+r.i+'">删除</button></section>').join(''))
+ document.querySelector('#history').insertAdjacentHTML('beforeend',ordered.splice(0,15).map(r=>'<section><small>'+esc(r.date||'日期待核对')+' · '+kinds[r.kind]+'</small><h2>'+esc(r.title)+'</h2>'+Object.entries(labels).filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,u])=>esc(r[k])+' '+u).join('　')+'<p>'+esc(r.note)+'</p>'+gallery(r)+'<button class="danger" data-a="d'+r.i+'">删除</button></section>').join(''))
  main.querySelector('[data-a=more]').hidden=!ordered.length
 }
 async function photo(file){
@@ -131,9 +149,17 @@ async function submitForm(form){
  return draw(0)
  }
  if(form.id==='restore'){
+ if(!f.file.size||/\.(zhe|json)$/i.test(f.file.name))throw Error('请选择 .z13 文件。电脑版请用「导出手机加密包」。')
+ err.textContent='正在本机解密核对…'
  const bytes=new Uint8Array(await f.file.arrayBuffer()),[k,d]=await unlock(bytes,f.pw)
- if(!confirm('恢复 '+d.rows.length+' 条记录并替换本机档案？以后使用备份密码解锁。'))return
- await save(d,k,bytes.slice(0,16));return draw(0)
+ const counts=kinds.map((_,i)=>d.rows.filter(r=>r.kind===i).length)
+ const photos=d.rows.reduce((n,r)=>n+Number(!!r.photo)+(r.pictures?.length||0),0)
+ err.textContent=''
+ const summary='共 '+d.rows.length+' 条记录，'+photos+' 张照片。\n餐食 '+counts[0]+' · 身体与睡眠 '+counts[2]+' · 运动 '+counts[1]+' · 独立照片 '+counts[3]
+ if(!confirm(summary+'\n导入后用这个包的密码解锁。'+(box?'\n注意：将替换本机档案，不合并。请先备份，确认继续？':'\n确认导入？')))return
+ await storeVault(bytes,k,d)
+ navigator.storage?.persist?.().catch(()=>{})
+ return draw(0)
  }
  if(form.id==='profile'){await save({...data,...f});return draw(0)}
  if(form.id==='import'){
