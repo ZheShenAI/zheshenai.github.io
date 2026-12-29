@@ -83,6 +83,41 @@ function profileSummary(){
  return fields.some(Boolean)?'<p>迁移时画像 · '+esc(fields.filter(Boolean).join(' · '))+'</p>':''
 }
 const group=()=>'<div class="grid">'+kinds.map((x,i)=>btn('k'+i,'＋ '+x)).join('')+'</div>'
+let period=14
+function overview(rows,today,meals,total,days,goal,tip,week){
+ const dates=Array.from({length:period},(_,i)=>date(i+1-period))
+ const weights=new Map()
+ for(const r of rows)if(r.kind===2 && +r.weight>0 && +r.weight<=1000)weights.set(r.date,+r.weight)
+ const points=dates.flatMap((d,i)=>weights.has(d)?[{d,i,v:weights.get(d)}]:[])
+ const values=points.map(p=>p.v),low=Math.min(...values),high=Math.max(...values)
+ const coords=points.map(({i,v})=>[5+210*i/(period-1),high===low?30:52-44*(v-low)/(high-low)])
+ const last=points.at(-1)
+ const plot=last?'<b>'+last.v+' kg</b> <small>'+last.d.slice(5)+'</small><svg viewBox="0 0 220 60" role="img" aria-label="'+points.map(p=>p.d+' '+p.v+'公斤').join('，')+'"><path stroke="currentColor" opacity=".15" d="M0 8h220M0 30h220M0 52h220"/><polyline stroke="currentColor" fill="none" stroke-width="2" points="'+coords.join(' ')+'"/>'+coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="currentColor"/>').join('')+'</svg><small>'+dates[0].slice(5)+' <span>今天</span></small>':'<p>这段时间还没有体重记录</p>'+btn('k2','＋ 记体重')
+ const ranges=[7,14,30].map(n=>'<button type="button" aria-pressed="'+(period===n)+'" data-a="range'+n+'">'+n+' 天</button>').join('')
+ const card=(label,value,note)=>'<section><small>'+label+'</small><strong>'+value+'</strong><small>'+note+'</small></section>'
+ const sum=k=>meals.some(r=>r[k]!==''&&r[k]!=null)?total(meals,k):'—'
+ const count=i=>today.filter(r=>r.kind===i).length
+ return '<article class="trend"><header><b>体重</b><div>'+ranges+'</div></header><div class="plot"><div>'+plot+'</div>'+mascot('ok')+'</div></article>'+ 
+ '<div class="grid stats">'+card('今日摄入 · kcal',sum('kcal'),'饮食记录 '+meals.length+' 条')+card('蛋白质 · g',sum('protein'),'今日已填合计')+card('近七天运动',days+' / '+goal+' 天','累计 '+total(week,'minutes')+' 分钟')+card('身体记录',count(2)?'已记录':'待记录','今日照片记录 '+count(3)+' 条')+'</div>'+
+ '<section><header><b>下一步 · 阶段目标</b>'+btn('4','设置目标')+'</header><p>'+tip+'</p><progress aria-label="七天运动目标" value="'+days+'" max="'+goal+'"></progress></section>'+
+ '<section class="daily"><header><b>每日计划</b>'+btn('2','哲神观察')+'</header>'+['饮食管理','运动健身','身体记录','身材照片'].map((label,i)=>'<div><b>'+label+'</b><small>'+(count(i)?count(i)+' 条':'暂无记录')+'</small>'+btn('k'+i,count(i)?'再记录':'去记录')+'</div>').join('')+'</section>'
+}
+const portraitStyle=document.createElement('style')
+portraitStyle.textContent=`
+body{--rose:#ba336c;--wash:var(--tint);--ice:var(--card)}
+@supports(color:light-dark(white,black)){body{--rose:light-dark(#bc2365,#ff98c6);--wash:light-dark(#fcedf4,#382639);--ice:light-dark(#eef4ff,#202d43);--bg:light-dark(#f6f8fb,#111822);--ink:light-dark(#202b3b,#eef3ff);--card:light-dark(#fff,#1b2532);--mut:light-dark(#596678,#bdc9dc);--line:light-dark(#e2e7ef,#354155)}}
+body{font-family:'Times New Roman','Kaiti SC',KaiTi,STKaiti,serif;padding-inline:clamp(10px,3.5vw,18px)}
+section,details,article{border:1px solid var(--line);border-radius:12px;padding:13px;margin:9px 0}
+button,a,input,textarea,select{border-radius:8px}h1{font-size:22px;margin:6px 0}h2{font-size:18px}
+article{background:linear-gradient(110deg,var(--wash),var(--ice))}
+.trend{padding:7px 13px 11px}.trend b,.trend svg{color:var(--rose)}.trend button{min-height:40px;background:transparent;padding:5px 10px;color:var(--mut);font-size:14px}
+.trend button[aria-pressed=true],.plot button{background:var(--card);color:var(--rose);box-shadow:0 2px var(--rose)}
+.plot{display:flex;align-items:center;gap:10px}.plot>div{flex:1;min-width:0}.plot b{font-size:22px}.plot span{float:right}.plot svg{display:block;width:100%;height:64px}.plot .mascot{width:29%;height:115px;margin:0}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stats section{padding:9px 12px}.stats strong{font-size:21px}.stats small:last-child{font-size:13px}
+.daily>div{display:flex;align-items:center;gap:12px;padding:5px 0;border-top:1px solid var(--line)}.daily small{margin-left:auto}.daily button{min-height:40px;padding:5px 10px;font-size:14px}.daily header{margin-bottom:5px}
+nav{z-index:2;background:light-dark(#eff4fa,#18212d)}nav button{padding:4px;min-width:0}nav .on{background:var(--card);box-shadow:inset 0 3px var(--rose);color:var(--rose)}progress{accent-color:var(--rose);height:9px}
+`
+document.head.append(portraitStyle)
 function draw(p=page){
  applyAppearance(data.appearance)
  page=p;err.textContent='';if(link)URL.revokeObjectURL(link)
@@ -92,8 +127,8 @@ function draw(p=page){
  const goal=Number(data.goal)||3,meals=today.filter(r=>!r.kind)
  const tip=!today.some(r=>r.kind===2)?'今天还没记录身体状态，可以先记体重或睡眠。':!meals.length?'今天还没有饮食记录。':days>=goal?'近七天的运动天数已达到目标。':'近七天距目标还差 '+(goal-days)+' 个运动日。'
  const progress='<section><h2>近七天运动　'+days+' / '+goal+' 天</h2><progress value="'+days+'" max="'+goal+'"></progress><small>累计 '+total(week,'minutes')+' 分钟 · 按记录日期去重</small></section>'
- let h='<header><small>哲神　/　'+date()+'</small>'+btn('lock','锁定')+'</header><h1>'+['今日概览','记录'+kinds[kind],'哲神观察','个人档案','我的设置'][p]+'</h1>'
- if(!p)h+='<article>'+mascot('ok')+'<h2>'+esc(data.name||'今天好')+'</h2><p>'+tip+'</p></article><div class="grid">'+[['kcal','热量 · kcal'],['protein','蛋白质 · g']].map(([k,l])=>'<section><small>'+l+'</small><strong>'+(meals.some(r=>r[k]!==''&&r[k]!=null)?total(meals,k):'—')+'</strong><small>今日已填合计</small></section>').join('')+'</div>'+progress+group()
+ let h='<header><small>'+esc(data.name||'哲神')+'　/　'+date()+'</small>'+btn('lock','锁定')+'</header><h1>'+['首页总览','记录'+kinds[kind],'哲神观察','个人档案','我的设置'][p]+'</h1>'
+ if(!p)h+=overview(rows,today,meals,total,days,goal,tip,week)
  if(p===1)h+=group()+(kind===3?'<section class="hint">'+mascot('camera')+'<div><b>记录身材变化</b><p>尽量保持同样的光线和角度。照片在本机加密保存。</p></div></section>':'')+'<section><form autocomplete="off" id="log">'+field('date','记录日期','date',date(),'required max="'+date()+'"')+[
  field('title','餐食名称','text','','required maxlength="80"')+num('kcal','热量（kcal）',20000)+num('protein','蛋白质（g）',1000),
  field('title','运动名称','text','','required')+field('minutes','时长（分钟）','number','','min=1 max=1440 required'),
@@ -194,6 +229,7 @@ main.onclick=e=>{
  run(async()=>{
  if(a.startsWith('chat:'))return chatAction(a.slice(5))
  if(a==='lock'){if(link)URL.revokeObjectURL(link);data=key=null;ordered=[];page=0;return login()}
+ if(/^range(7|14|30)$/.test(a)){period=Number(a.slice(5));return draw(0)}
  if(a==='more')return more()
  if(a.startsWith('d')){if(confirm('删除这条记录？')){await save({...data,rows:data.rows.filter((_,i)=>i!==+a.slice(1))});draw(3)}return}
  if(a.startsWith('k')){kind=+a.slice(1);return draw(1)}
