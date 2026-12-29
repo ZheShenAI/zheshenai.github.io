@@ -8,7 +8,9 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
   switch(protocol){
    case 'openai-completions':
     if(!base.endsWith('/chat/completions'))endpoint+='/chat/completions'
-    body={model,messages,stream:false}
+    body={model,messages,stream:false,max_tokens:1200}
+    if(/^qwen3[.](5|6|7|8)-/.test(model))body.enable_thinking=false
+    if(/^doubao-seed-2/.test(model))body.thinking={type:'disabled'}
     break
    case 'openai-responses':
     if(!base.endsWith('/responses'))endpoint+='/responses'
@@ -37,6 +39,10 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
   const answer=(typeof content==='string'?content:text(content))||result.output_text||
     result.output?.map(item=>text(item.content)).join('')||text(result.content)||text(result.candidates?.[0]?.content?.parts)
   if(typeof answer!=='string'||!answer.trim()||answer.includes(token)){postMessage({status:-1});return}
-  postMessage({answer:answer.slice(0,64000)})
+  const u=result.usage||result.usageMetadata||{}
+  postMessage({answer:answer.slice(0,64000),usage:{
+   input:u.prompt_tokens??u.input_tokens??u.promptTokenCount,
+   output:u.completion_tokens??u.output_tokens??(u.totalTokenCount-u.promptTokenCount)
+  }})
  }catch{postMessage({status:0})}
 }
