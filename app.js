@@ -70,7 +70,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.5</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.5.1</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>微信收到后，点右上角「…」→ 分享 → 存储到文件 → 我的 iPhone。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -92,7 +92,8 @@ function updatePicker(input){
  else img.removeAttribute('src')
  img.hidden=!file
  field.querySelector('svg').style.display=file?'none':''
- field.querySelector('b').textContent=file?'更换照片':'拍照或从相册选择'
+ const existing=fit.edit==null?null:data.rows[fit.edit]
+ field.querySelector('b').textContent=file?'更换照片':existing&&recordImages(existing).length?(existing.photo?'保留原图 · 点此替换':'保留原图 · 点此添加'):'拍照或从相册选择'
  field.querySelector('i').textContent=file?'›':'＋'
  field.querySelector('.pic-actions').hidden=!file
 }
@@ -151,7 +152,7 @@ function overview(rows,today,meals,total,days,goal,tip,week){
  const sum=k=>meals.some(r=>r[k]!==''&&r[k]!=null)?total(meals,k):'—'
  const count=i=>today.filter(r=>r.kind===i).length
  return '<article class="trend"><header><b>体重</b><div>'+ranges+'</div></header><div class="plot"><div>'+plot+'</div>'+mascot('ok')+'</div></article>'+ 
- '<div class="grid stats">'+card('今日摄入 · kcal',sum('kcal'),'饮食记录 '+meals.length+' 条')+card('蛋白质 · g',sum('protein'),'今日已填合计')+card('近七天运动',days+' / '+goal+' 天','累计 '+total(week,'minutes')+' 分钟')+card('身体记录',count(2)?'已记录':'待记录','今日照片记录 '+count(3)+' 条')+'</div>'+
+ '<div class="grid stats">'+card('今日摄入 · kcal',sum('kcal'),'饮食记录 '+meals.length+' 条'+(meals.some(r=>!fit.has(r,'kcal'))?' · 热量未全':''))+card('蛋白质 · g',sum('protein'),'今日已填合计')+card('近七天运动',days+' / '+goal+' 天','累计 '+total(week,'minutes')+' 分钟')+card('身体记录',count(2)?'已记录':'待记录','今日照片记录 '+count(3)+' 条')+'</div>'+
  '<section><header><b>下一步 · 阶段目标</b>'+btn('4','设置目标')+'</header><p>'+tip+'</p><progress aria-label="七天运动目标" value="'+days+'" max="'+goal+'"></progress></section>'+
  '<section class="daily"><header><b>每日计划</b>'+btn('2','哲神观察')+'</header>'+['饮食管理','运动健身','身体记录','身材照片'].map((label,i)=>'<div><b>'+label+'</b><small>'+(count(i)?count(i)+' 条':'暂无记录')+'</small>'+btn('k'+i,count(i)?'再记录':'去记录')+'</div>').join('')+'</section>'
 }

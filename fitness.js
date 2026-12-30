@@ -67,7 +67,10 @@ const fit={
    '<small>kcal · 总消耗含运动增量 '+v.exercise+'。按当前画像回算，均为估计。</small>'+
    line('热量 kcal','kcal',v.target)+['protein','carbs','fat'].map((k,i)=>line(['蛋白质 g','碳水 g','脂肪 g'][i],k,v.target*data.energy[k]/100/[4,4,9][i])).join(''):
    '<p>完善成人身高、体重和出生日期后自动估算基础代谢、每日总消耗和营养目标。</p>'+btn('fit:settings','设置代谢目标'))+
-   '<p>'+['早餐','午餐','晚餐','加餐','未分类'].map(s=>{const a=v.meals.filter(m=>(m.slot||'未分类')===s);return a.length?s+' '+this.sum(a,'kcal')+' kcal':''}).filter(Boolean).join(' · ')+'</p>'+
+   '<p>'+['早餐','午餐','晚餐','加餐','未分类'].map(s=>{
+    const a=v.meals.filter(m=>(m.slot||'未分类')===s),known=a.filter(m=>this.has(m,'kcal'))
+    return !a.length?'':s+' '+(!known.length?'热量未填':this.sum(known,'kcal')+' kcal'+(known.length<a.length?'（未全）':''))
+   }).filter(Boolean).join(' · ')+'</p>'+
    (v.meals.length&&v.meals.every(r=>this.has(r,'kcal'))?btn('fit:close',v.complete?'已记全 · 撤销确认':'确认当天饮食已记全'):'<small>餐食与热量记全后才能确认全天缺口。</small>')+'</section>'
  },
  report(d){
@@ -161,14 +164,18 @@ Object.assign(fit,{
   if(r){
    main.querySelector('h1').textContent='编辑'+kinds[kind]
    form.querySelector('.go').textContent='保存修改'
-   if(r.photo){
-    form.querySelector('.pic-pick b').textContent='保留原图 · 点此替换'
+   if(form.elements.pic&&recordImages(r).length){
+    form.querySelector('.pic-pick b').textContent=r.photo?'保留原图 · 点此替换':'保留原图 · 点此添加'
     form.elements.pic.required=false
+    form.querySelector('.pic-field').insertAdjacentHTML('beforeend',gallery({...r,i:this.edit}))
    }
    for(const el of form.elements){
     if(!el.name||el.type==='file'||r[el.name]==null)continue
     if(el.type==='checkbox')el.checked=!!r[el.name]
-    else el.value=r[el.name]
+    else{
+     if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(r[el.name])))el.add(new Option(String(r[el.name]),String(r[el.name])))
+     el.value=r[el.name]
+    }
    }
    if(kind===1){
     document.querySelector('#setRows').innerHTML=this.sets(r).map(s=>this.setRow(s)).join('')
@@ -176,7 +183,14 @@ Object.assign(fit,{
    }
   }else if(t){
    form.insertAdjacentHTML('afterbegin','<p>计划 · '+esc(t.title+'　'+this.description(t))+'。请填写实际完成情况。</p>')
-   if(kind===1){form.elements.title.value=t.title;form.elements.met.value=this.metFor(t.title)}
+   if(kind===1){
+    form.elements.title.value=t.title;form.elements.met.value=this.metFor(t.title)
+    if(t.sets){
+     document.querySelector('#lifting').open=true
+     form.elements.repGoal.value=t.reps
+     form.elements.gear.placeholder='按实际情况逐组填写'
+    }
+   }
   }
   this.progression()
  },
@@ -193,6 +207,18 @@ Object.assign(fit,{
  },
  async action(a,el){
   const [,cmd,id]=a.split(':'),i=Number(id),jobs=this.jobs().slice(),t=jobs[i]
+  if(cmd==='applyCount'){
+   const f=document.querySelector('#log'),name=el.dataset.move,count=Number(el.dataset.count)
+   if(!f||!Number.isInteger(count)||count<1||count>1000||!Object.hasOwn(this.moves,name))return
+   if(f.elements.title.value.trim()&&f.elements.title.value.trim()!==name)throw Error('当前运动名称不同，请先核对记录，避免混入其他动作。')
+   if(!f.elements.title.value.trim())f.elements.met.value=this.metFor(name)
+   f.elements.title.value=name
+   document.querySelector('#lifting').open=true
+   const rows=document.querySelector('#setRows')
+   rows.insertAdjacentHTML('beforeend',this.setRow({reps:count}))
+   el.remove();this.progression()
+   rows.lastElementChild.scrollIntoView({block:'center'});return
+  }
   if(cmd==='close'){
    const d=this.day||date(),closedDays={...data.closedDays,[d]:!data.closedDays?.[d]}
    await save({...data,closedDays});draw(0);document.querySelector('#dailyBalance').scrollIntoView();return
@@ -251,6 +277,12 @@ Object.assign(fit,{
   if(m.url)URL.revokeObjectURL(m.url)
   m.box.hidden=true;m.select.disabled=false
   m.status.textContent=message||'已停止 · '+this.summary(m)
+  if(m.count>0&&m.count<=1000&&(!message||message.startsWith('视频结束'))){
+   m.status.insertAdjacentHTML('beforeend',btn('fit:applyCount','填入一组 · '+m.pattern+' '+m.count+' 次'))
+   const button=m.status.lastElementChild
+   button.dataset.move=m.pattern;button.dataset.count=m.count
+   m.status.append('请核对次数、外加重量和总时长，再保存记录。')
+  }
  },
  summary(m){
   return m.samples?'识别 '+m.count+' 次 · '+m.joint+'角 '+m.min+'°–'+m.max+'° · 有效采样 '+m.samples+' 帧。'+(m.fast?'有动作较快，请放慢节奏。':'')+(m.drift?'注意躯干稳定，核对拍摄角度。':''):'未识别到连续清晰的关节点，请检查光线与机位。'
@@ -356,4 +388,3 @@ document.addEventListener('input',e=>{if(e.target.closest('#log'))fit.progressio
 const fitStyle=document.createElement('style')
 fitStyle.textContent='#dailyBalance header input{width:56%;margin:0} .fit-stats,.fit-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:center}.fit-stats{margin:12px 0;background:linear-gradient(115deg,var(--wash),var(--ice));border-radius:10px;padding:12px 6px;text-align:center;font-size:13px}.fit-stats b{display:block;font-size:19px;color:var(--rose)}.fit-meter,.fit-move{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:8px;font-size:14px}.fit-move button{min-width:34%;padding:6px}.fit-move small{flex:1}.fit-job{border-bottom:1px solid var(--line);padding:14px 0;margin-bottom:10px}.fit-job button{font-size:14px;margin:3px}.fit-set input{padding:5px}.fit-set button{font-size:14px;color:var(--rose);background:var(--wash)}#stage{position:relative}#stage video{display:block;width:100%;border-radius:8px}#stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.movie-pick{margin:0;position:relative;display:grid;place-items:center;overflow:hidden;border-radius:8px;background:var(--tint);color:var(--green);font-size:16px;font-weight:bold}.movie-pick input{position:absolute;inset:0;opacity:0;margin:0;height:100%}#draftTasks,#progression,#motionStatus{white-space:pre-wrap;margin:10px 0;font-size:15px}#log details{padding:10px}#dailyBalance progress{display:block;height:10px}#energy label{min-width:0}#energy input{min-width:0;max-width:100%}'
 document.head.append(fitStyle)
-
