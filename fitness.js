@@ -121,7 +121,7 @@ Object.assign(fit,{
  description(t){return [t.type==='train'&&t.minutes?t.minutes+' 分钟':'',t.type==='train'&&t.sets?t.sets+' 组 × '+t.reps+' 次':'',t.detail].filter(Boolean).join(' · ')},
  jobList(){
   const jobs=this.jobs()
-  return '<details id="jobs" '+(jobs.some(t=>!t.done&&t.date<=date())?'open':'')+'><summary>计划任务 · '+jobs.filter(t=>!t.done).length+' 项待办</summary>'+
+  return '<details id="jobs" ><summary>计划任务 · '+jobs.filter(t=>!t.done).length+' 项待办</summary>'+
    (jobs.length?jobs.map((t,i)=>'<div class="fit-job"><b>'+esc(t.date)+' · '+esc(t.title)+'</b><p>'+esc(this.description(t))+'</p>'+(t.done?btn('fit:undo:'+i,'已完成 · 重开'):btn('fit:start:'+i,t.type==='review'?'打开复盘':'开始记录')+btn('fit:done:'+i,'标为完成'))+btn('fit:remove:'+i,'删除任务')+'</div>').join(''):'<p>可手动安排任务，保存在这台设备上。</p>')+
    '<details id="manual17"><summary>＋ 手动添加任务</summary><form id="localJob17">'+field('date','计划日期','date',date(),'required')+
    '<label>任务类型<select name="type"><option value="meal">饮食</option><option value="train">活动</option><option value="body">身体与睡眠</option><option value="review">查看周报与月报</option></select></label>'+
@@ -199,14 +199,14 @@ Object.assign(fit,{
    }
    if(kind===1){
     document.querySelector('#setRows').innerHTML=this.sets(r).map(s=>this.setRow(s)).join('')
-    document.querySelector('#lifting').open=!!this.sets(r).length
+
    }
   }else if(t){
    form.insertAdjacentHTML('afterbegin','<p>计划 · '+esc(t.title+'　'+this.description(t))+'。请填写实际完成情况。</p>')
    if(kind===1){
     form.elements.title.value=t.title;form.elements.met.value=this.metFor(t.title)
     if(t.sets){
-     document.querySelector('#lifting').open=true
+
      form.elements.repGoal.value=t.reps
      form.elements.gear.placeholder='按实际情况逐组填写'
     }
@@ -234,7 +234,7 @@ Object.assign(fit,{
    if(f.elements.title.value.trim()&&f.elements.title.value.trim()!==name)throw Error('当前运动名称不同，请先核对记录，避免混入其他动作。')
    if(!f.elements.title.value.trim())f.elements.met.value=this.metFor(name)
    f.elements.title.value=name
-   document.querySelector('#lifting').open=true
+   pages21.show(document.querySelector('#lifting'))
    const rows=document.querySelector('#setRows')
    rows.insertAdjacentHTML('beforeend',this.setRow({reps:count}))
    el.remove();this.progression()
@@ -247,14 +247,14 @@ Object.assign(fit,{
   if(cmd==='settings'||cmd==='planner'){
    draw(cmd==='settings'?4:2)
    const section=document.querySelector(cmd==='settings'?'#energy':'#planner')
-   section.open=true;section.scrollIntoView();return
+   pages21.show(section);return
   }
   if(cmd==='edit'){this.edit=i;kind=data.rows[i].kind;draw(1);return}
   if(cmd==='move'){
    const f=document.querySelector('#log'),name=Object.keys(this.moves)[i]
    f.elements.title.value=name;f.elements.met.value=this.metFor(name)
-   document.querySelector('#library').open=false
-   document.querySelector('#lifting').open=!Object.hasOwn(this.mets,name)
+   pages21.back()
+   
    this.progression();return
   }
   if(cmd==='plus'||cmd==='minus'){

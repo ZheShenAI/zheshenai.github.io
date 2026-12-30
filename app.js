@@ -60,6 +60,7 @@ const btn=(a,l)=>'<button type="button" data-a="'+a+'">'+l+'</button>'
 const submit=l=>'<button class="go">'+l+'</button>'
 const mascot=pose=>'<img class="mascot" src="chibi_'+pose+'.webp" alt="">'
 function login(){
+ pages21.reset()
  fit.reset()
  forgetDraft()
  applyAppearance()
@@ -70,7 +71,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.10</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.11</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -190,6 +191,7 @@ nav{z-index:2;background:light-dark(#eff4fa,#18212d)}nav button{padding:4px;min-
 `
 document.head.append(portraitStyle)
 function draw(p=page){
+ pages21.reset()
  fit.stop();if(p!==1){fit.edit=fit.task=null}
  forgetDraft()
  applyAppearance(data.appearance)
@@ -253,7 +255,7 @@ async function submitForm(form){
  if(form.id==='view18'){
   period=+f.period
   await save({...data,period18:period,appearance:{...data.appearance,theme:({'浅色':'light','深色':'dark'})[f.theme]||'auto',character:f.character?'on':'off'}})
-  draw(4);document.getElementById('display18').open=true;return
+  draw(4);pages21.show(document.getElementById('display18'));return
  }
  if(form.id==='localJob17')return fit.localJob(f)
  if(form.id==='prefs17')return general17.apply(f)
@@ -288,7 +290,7 @@ async function submitForm(form){
  if(form.id==='rates'){
   if(['limit','inRate','outRate'].some(k=>!f[k].trim()||!Number.isFinite(+f[k])))throw Error('请完整填写预算和单价')
   await save({...data,rates:{limit:+f.limit,inRate:+f.inRate,outRate:+f.outRate}})
-  draw(4);document.querySelector('#costPanel').open=true;return
+  draw(4);pages21.show(document.querySelector('#costPanel'));return
  }
  if(form.id==='profile'){await save({...data,...f});return draw(0)}
  if(kind===2&&![f.weight,f.waist,f.sleep,f.fatigue,f.bodyFat,f.hip,f.chest,f.arm,f.gripL,f.gripR,f.quality,f.wake,f.note.trim()].some(Boolean))throw Error('请至少填写一项')
@@ -399,7 +401,7 @@ function conversationPanel(){
  const threads=data.threads||[],t=threads[threadIndex],p=data.ai?.providers[data.ai.index]
  const list=threads.map((v,i)=>({v,i})).sort((a,b)=>Number(!!b.v.pinned)-Number(!!a.v.pinned)||b.v.updated.localeCompare(a.v.updated))
  let html='<section><header><h2>我的对话</h2>'+btn('chat:new','新对话')+'</header>'
- if(list.length)html+='<details '+(t?'':'open')+'><summary>历史对话 · '+threads.length+' 段</summary><div style="max-height:290px;overflow:auto">'+list.map(({v,i})=>'<button class="thread" data-a="chat:'+i+'">'+(v.pinned?'置顶 · ':'')+esc(v.title)+'<small>'+esc(v.updated.slice(0,10))+' · '+v.turns.length+' 轮</small></button>').join('')+'</div></details>'
+ if(list.length)html+='<details ><summary>历史对话 · '+threads.length+' 段</summary><div style="max-height:290px;overflow:auto">'+list.map(({v,i})=>'<button class="thread" data-a="chat:'+i+'">'+(v.pinned?'置顶 · ':'')+esc(v.title)+'<small>'+esc(v.updated.slice(0,10))+' · '+v.turns.length+' 轮</small></button>').join('')+'</div></details>'
  if(t){
   html+='<header><h2>'+esc(t.title)+'</h2>'+btn('chat:pin',t.pinned?'取消置顶':'置顶')+'</header>'
   const history=t.turns.map((v,i)=>'<div class="turn"><p class="bubble ask">'+esc(v.question)+'</p>'+(v.shot?btn('transfer:show:'+i,'查看对话图片'):'')+'<div class="bubble">'+esc(v.answer)+'</div></div>')
@@ -416,7 +418,7 @@ function conversationPanel(){
  return html+'</section>'
 }
 async function chatAction(action){
- if(action==='settings'){draw(4);document.querySelector('#modelPanel').open=true;return}
+ if(action==='settings'){draw(4);pages21.show(document.querySelector('#modelPanel'));return}
  if(action==='remove'){
   if(!confirm('从本机档案移除当前服务商和它的密钥？不会撤销服务商处的密钥。'))return
   const providers=data.ai.providers.filter((_,i)=>i!==data.ai.index)
@@ -851,7 +853,7 @@ const studio16={
    }).join('')+submit('保存模型分工和额度')+'</form>'+
    '<p>保存后测试，只会发送示例内容。</p><div class="grid">'+btn('route:test','测试文字')+(image?btn('route:picture','测试图片'):'')+'</div><p role="status" id="test16"></p>'
   }
-  h+='<details id="addService16" '+(!p?'open':'')+'><summary>新增或更新 API</summary><form id="provider" autocomplete="off"><p>准备服务商提供的接口地址、模型 ID 和密钥。仅使用可信的 HTTPS 地址，服务需允许网页直连。</p>'+
+  h+='<details id="addService16" ><summary>新增或更新 API</summary><form id="provider" autocomplete="off"><p>准备服务商提供的接口地址、模型 ID 和密钥。仅使用可信的 HTTPS 地址，服务需允许网页直连。</p>'+
    '<details class="preset17"><summary>可选 · 使用常见预设</summary><small>选择后仍可编辑，已填密钥会清空。</small>'+btn('route:ali','百炼 · 四模型快捷配置')+'<div class="grid">'+btn('qwen','千问 Flash')+btn('doubao','豆包 Mini')+'</div></details><input type="hidden" name="preset">'+
    field('alias','服务名称（选填）','text','','maxlength="50" placeholder="如 工作账号"')+'<label>接口协议<select name="protocol">'+Object.entries(protocols).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><small id="hint17">常见兼容接口。通常填写以 /v1 结尾的地址，也可填写完整的 /chat/completions 地址。</small>'+
    field('base','服务商地址 · Base URL','url','','required placeholder="https://api.example.com/v1"')+
@@ -864,7 +866,7 @@ const studio16={
   await save({...data,ai:{...data.ai,providers,index,model:this.config(p).text}})
  },
  show(msg){
-  draw(4);const d=document.querySelector('#modelPanel');d.open=true;d.scrollIntoView()
+  draw(4);const d=document.querySelector('#modelPanel');pages21.show(d)
   if(msg)d.querySelector('.routeStatus').insertAdjacentHTML('beforeend','<small role="status">'+esc(msg)+'</small>')
  },
  async submit(form,f){
@@ -903,7 +905,7 @@ const studio16={
   let result
   try{result=await reviewed([{role:'user',content:photo?'请只说出这张图的主要颜色。':'请只回复连接成功。'}],images)}
   catch(e){document.querySelector('#test16').textContent=e.message;throw e}
-  if(result){this.show('测试返回 · '+data.meter.last+' · '+result.slice(0,80));document.querySelector('#costPanel').open=true}
+  if(result){this.show('测试返回 · '+data.meter.last+' · '+result.slice(0,80))}
  }
 }
 const style16=document.createElement('style')
@@ -914,7 +916,7 @@ const general17={
  enabled(i){return !Array.isArray(data.home17)||data.home17.includes(i)},
  reveal(id){
   if(!document.getElementById(id))document.querySelector('main nav').insertAdjacentHTML('beforebegin',id==='jobs'?fit.jobList():id==='reports'?fit.report(fit.day||date()):fit.daily(fit.day||date()))
-  const section=document.getElementById(id);section.open=true;section.scrollIntoView()
+  const section=document.getElementById(id);pages21.show(section)
  },
  prefs(){
   return '<section class="welcome17"><h2>首页显示哪些内容？</h2><p>选出你想在首页看到的内容。日常记录保存在本机，不用配置 AI。</p><form id="prefs17"><div class="grid">'+this.choices.map((x,i)=>studio16.toggle('part'+i,x,this.enabled(i))).join('')+'</div><small>随时可以在「我的」里更改，隐藏的记录仍可在档案中查看。</small>'+submit('保存首页偏好')+'</form></section>'
@@ -1228,10 +1230,10 @@ const agent18={
  history(){
   const list=data.analysis18||[]
   return '<details id="history18"><summary>长期分析 · '+list.length+' 份</summary>'+btn('watch:settings','设置分析模型与周期')+
-   (list.length?list.map((r,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(r.day+' · '+r.model)+'</summary><p class="bubble">'+esc(r.answer)+'</p><details><summary>当时的汇总</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.digest,null,2))+'</pre></details>'+
+   (list.length?list.map((r,i)=>'<details ><summary>'+esc(r.day+' · '+r.model)+'</summary><p class="bubble">'+esc(r.answer)+'</p><details><summary>当时的汇总</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.digest,null,2))+'</pre></details>'+
    (r.follow?'<small>已添加复查任务</small>':btn('watch:follow:'+i,'七天后复查'))+'</details>').join(''):'<p>运行后在这里查看趋势和下一步建议。</p>')+'</details>'
  },
- open(){draw(4);const el=document.getElementById('watch18');el.open=true;el.scrollIntoView()},
+ open(){draw(4);const el=document.getElementById('watch18');pages21.show(el)},
  async action(a){
   if(a==='settings')return this.open()
   if(a==='pause'){
@@ -1463,8 +1465,108 @@ const health19=(()=>{
   await save({...data,health19:days})
   draw(3)
   const list=document.getElementById('archive19')
-  if(list){list.open=true;const target=[...list.querySelectorAll('details')].find(e=>e.firstChild.textContent===focus);if(target)target.open=true;(target||list).scrollIntoView({block:'start'})}
+  if(list){const target=[...list.querySelectorAll('details')].find(e=>e.firstChild.textContent===focus);pages21.show(target||list)}
  }
  return {panel,archive,action,preview,parse}
+})()
+const pages21=(()=>{
+ const css=document.createElement('style')
+ css.textContent=`
+ main details:not([open]){padding:0!important}
+ main details>summary{list-style:none!important;display:flex!important;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:14px 15px;line-height:1.45;overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}
+ main summary::-webkit-details-marker{display:none}
+ main summary::marker{content:""}
+ main details>summary::after{content:"进入";font-size:14px;letter-spacing:.04em;color:var(--green);font-weight:600;flex:none}
+ main details>summary:active{background:var(--tint)}
+ main .trail21{display:contents!important}
+ main.trail21>:not(.trail21,.screen21,nav,#bar21),main .trail21>:not(.trail21,.screen21),main details.screen21>summary{display:none!important}
+ main details.screen21{display:block!important;margin:10px 0;width:100%;min-width:0;overflow-wrap:anywhere;padding:16px;scroll-margin-top:90px}
+ main .screen21 :is(input,select,textarea,video){max-width:100%;min-width:0}
+ main .screen21 *{scroll-margin-top:88px}
+ #bar21{display:flex;position:sticky;z-index:9;top:0;gap:12px;align-items:center;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 10px;border-bottom:1px solid var(--line)}
+ #bar21 button{min-width:68px;width:auto;margin:0;padding:8px 12px;min-height:44px;flex:none}
+ #bar21 h2{font-size:18px;line-height:1.3;margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .done21{margin-top:14px;width:100%}
+ body:has(#bar21){padding-top:0}
+ #err:not(:empty){z-index:12;background:var(--card)}
+ `
+ document.head.append(css)
+ const stack=[]
+ let waiting=false
+ history.scrollRestoration='manual'
+ const depth=()=>history.state?.view21||0
+ function sync(){
+  if(waiting)return
+  const n=depth()
+  if(n>stack.length){waiting=true;history.go(stack.length-n);return}
+  for(let i=n;i<stack.length;i++)history.pushState({view21:i+1},'')
+ }
+ function clear(){
+  main.classList.remove('trail21')
+  main.querySelectorAll('.trail21,.screen21').forEach(x=>x.classList.remove('trail21','screen21'))
+  main.querySelectorAll('#bar21,.done21').forEach(x=>x.remove())
+ }
+ function reset(){
+  stack.length=0;clear();sync()
+ }
+ function paint(){
+  clear()
+  const d=stack.at(-1)?.d
+  for(const el of main.querySelectorAll('details[open]'))if(!d||!el.contains(d))el.open=false
+  if(!d)return
+  d.open=true;d.classList.add('screen21')
+  for(let x=d.parentElement;x;x=x.parentElement){
+   if(x.matches('details'))x.open=true
+   x.classList.add('trail21')
+   if(x===main)break
+  }
+  const bar=document.createElement('div')
+  bar.id='bar21';bar.innerHTML='<button type="button" data-return21>返回</button><h2 tabindex="-1"></h2>'
+  bar.lastChild.textContent=d.querySelector(':scope>summary').textContent.trim()
+  main.prepend(bar)
+  if(d.closest('form')&&!d.matches('#library,.preset17')){
+   const b=document.createElement('button')
+   b.type='button';b.dataset.return21='';b.className='done21';b.textContent='返回上一页继续填写'
+   d.append(b)
+  }
+ }
+ function show(d){
+  if(!d||!main.contains(d))return
+  if(!d.matches('details')){d.scrollIntoView();return}
+  const chain=[]
+  for(let x=d;x;x=x.parentElement.closest('details'))chain.unshift(x)
+  let common=0
+  while(common<chain.length&&stack[common]?.d===chain[common])common++
+  const y=stack[common]?.y??scrollY
+  stack.length=common
+  for(let i=common;i<chain.length;i++)stack.push({d:chain[i],y:i===common?y:0})
+  paint();sync();scrollTo(0,0)
+  if(!main.inert)main.querySelector('#bar21 h2').focus({preventScroll:true})
+ }
+ function back(n=stack.length-1){
+  if(n<0||n>=stack.length)return
+  const old=stack[n];stack.length=n;paint();sync()
+  old.d.querySelector('summary')?.focus({preventScroll:true});scrollTo(0,old.y)
+ }
+ window.addEventListener('popstate',()=>{
+  if(waiting){waiting=false;sync();return}
+  if(depth()<stack.length)back(depth())
+  else sync()
+ })
+ main.addEventListener('click',e=>{
+  const entry=e.target.closest('summary')
+  if(entry){e.preventDefault();e.stopPropagation();show(entry.parentElement)}
+  else if(e.target.closest('[data-return21]')){e.preventDefault();back()}
+  else if(e.target.closest('.preset17 [data-a]'))back()
+ },true)
+ main.addEventListener('invalid',e=>{
+  const d=e.target.closest('details')
+  if(d&&!d.open)show(d)
+  else if(!d&&stack.length)back(0)
+ },true)
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&stack.length&&!main.inert&&!document.querySelector('dialog[open]')){e.preventDefault();back()}
+ })
+ return {show,back,reset}
 })()
 init().catch(fail)
