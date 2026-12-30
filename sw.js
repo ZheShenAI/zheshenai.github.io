@@ -1,7 +1,7 @@
 const scope = self.registration.scope
 const prefix = 'zhe13-pages:' + scope + ':'
-const cacheName = prefix + '19'
-const motionAssets = new Set(['motion-worker.js','vision_bundle.mjs','pose_landmarker_lite.task','vision_wasm_internal.js',...[0,1,2].map(i=>'vision_wasm_internal.wasm.'+i)].map(file=>new URL(file,scope).href))
+const cacheName = prefix + '20'
+const lazyAssets = new Set(['DouyinSansBold.ttf','motion-worker.js','vision_bundle.mjs','pose_landmarker_lite.task','vision_wasm_internal.js',...[0,1,2].map(i=>'vision_wasm_internal.wasm.'+i)].map(file=>new URL(file,scope).href))
 const assets = ['index.html', 'fitness.js', 'app.js', 'model.js', 'icon.png', 'app.webmanifest',
   'chibi_wave.webp', 'chibi_full.webp', 'chibi_ok.webp', 'chibi_camera.webp', 'chibi_typing.webp', 'chibi_serious.webp']
   .map(file => new URL(file, scope).href)
@@ -12,9 +12,9 @@ self.oninstall = event => event.waitUntil(
   )
 )
 self.onactivate = event => event.waitUntil((async () => {
-  if(await caches.has(prefix+'18')){
-    const old=await caches.open(prefix+'18'),next=await caches.open(cacheName)
-    for(const url of motionAssets){
+  if(await caches.has(prefix+'19')){
+    const old=await caches.open(prefix+'19'),next=await caches.open(cacheName)
+    for(const url of lazyAssets){
       const file=await old.match(url)
       if(file)await next.put(url,file).catch(()=>{})
     }
@@ -31,7 +31,7 @@ self.onfetch = event => {
   url.search = ''
   url.hash = ''
   const asset = url.href === scope ? assets[0] : url.href
-  if (motionAssets.has(asset)) {
+  if (lazyAssets.has(asset)) {
     const result = (async () => {
       const cache = await caches.open(cacheName)
       const cached = await cache.match(asset)
