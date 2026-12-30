@@ -71,7 +71,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.12</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.12.1</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -178,7 +178,7 @@ portraitStyle.textContent=`
 
 body{--rose:#ba336c;--wash:var(--tint);--ice:var(--card)}
 @supports(color:light-dark(white,black)){body{--rose:light-dark(#bc2365,#ff98c6);--wash:light-dark(#fcedf4,#382639);--ice:light-dark(#eef4ff,#202d43);--bg:light-dark(#f6f8fb,#111822);--ink:light-dark(#202b3b,#eef3ff);--card:light-dark(#fff,#1b2532);--mut:light-dark(#596678,#bdc9dc);--line:light-dark(#e2e7ef,#354155)}}
-body{font-family:'Times New Roman','Kaiti SC',KaiTi,STKaiti,serif;padding-inline:clamp(10px,3.5vw,18px)}
+body{font-family:"Times New Roman",Times,SimSun,"宋体","Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",serif;padding-inline:clamp(10px,3.5vw,18px)}
 section,details,article{border:1px solid var(--line);border-radius:12px;padding:13px;margin:9px 0}
 button,a,input,textarea,select{border-radius:8px}h1{font-size:22px;margin:6px 0}h2{font-size:18px}
 article{background:linear-gradient(110deg,var(--wash),var(--ice))}
@@ -1645,7 +1645,7 @@ const art22=(()=>{
  }
  const css=document.createElement('style')
  css.textContent=`
- body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;--bg:light-dark(#f6f7fc,#121825);--card:light-dark(#fff,#1c2637);--ink:light-dark(#222943,#f2f5ff);--mut:light-dark(#545e77,#bdc8dc);--line:light-dark(#e3e6f1,#35425a);--green:light-dark(#096954,#86ead2);--tint:light-dark(#d9f5ed,#183f3d);--rose:light-dark(#b8225e,#ff99c0)}
+ :root{--reading-font:"Times New Roman",Times,SimSun,"宋体","Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",serif}body,button,input,select,option,textarea,dialog,pre,code,svg text,.ai-review .bubble,.pic-pick i{font-family:var(--reading-font)}body{--bg:light-dark(#f6f7fc,#121825);--card:light-dark(#fff,#1c2637);--ink:light-dark(#222943,#f2f5ff);--mut:light-dark(#545e77,#bdc8dc);--line:light-dark(#e3e6f1,#35425a);--green:light-dark(#096954,#86ead2);--tint:light-dark(#d9f5ed,#183f3d);--rose:light-dark(#b8225e,#ff99c0)}
  [data-tone="0"]{--color:#10ad87;--deep:light-dark(#087660,#69ead1)}
  [data-tone="1"]{--color:#4586fd;--deep:light-dark(#245cc1,#97caff)}
  [data-tone="2"]{--color:#ff9b25;--deep:light-dark(#a94d08,#ffca80)}
