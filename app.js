@@ -70,7 +70,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.9</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.10</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -230,7 +230,7 @@ function draw(p=page){
 }
 let ordered=[]
 function more(){
- const labels={bodyFat:'% 实测体脂',hip:'cm 臀围',chest:'cm 胸围',arm:'cm 臂围',gripL:'kg 左手握力',gripR:'kg 右手握力',quality:'分睡眠质量',wake:'次醒来',kcal:'kcal',protein:'g 蛋白质',carbs:'g 碳水',fat:'g 脂肪',minutes:'分钟',weight:'kg 体重',waist:'cm 腰围',sleep:'小时睡眠',fatigue:'分疲劳'}
+ const labels={bodyFat:'% 实测体脂',hip:'cm 臀围',chest:'cm 胸围',arm:'cm 臂围',gripL:'kg 左手握力',gripR:'kg 右手握力',quality:'分睡眠质量',wake:'次醒来',kcal:'kcal',protein:'g 蛋白质',carbs:'g 碳水',fat:'g 脂肪',activeKcal:'千卡动态消耗',minutes:'分钟',weight:'kg 体重',waist:'cm 腰围',sleep:'小时睡眠',fatigue:'分疲劳'}
  document.querySelector('#history').insertAdjacentHTML('beforeend',ordered.splice(0,15).map(r=>'<section><small>'+esc(r.date||'日期待核对')+' · '+kinds[r.kind]+'</small><h2>'+esc(r.title)+'</h2>'+Object.entries(labels).filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,u])=>esc(r[k])+' '+u).join('　')+'<p>'+esc(r.note)+'</p>'+fit.rowText(r)+gallery(r)+btn('fit:edit:'+r.i,'编辑')+'<button class="danger" data-a="d'+r.i+'">删除</button></section>').join(''))
  main.querySelector('[data-a=more]').hidden=!ordered.length
 }
@@ -1337,7 +1337,7 @@ const agent18={
 setInterval(()=>agent18.tick(),60000)
 for(const event of ['online','pageshow','visibilitychange'])window.addEventListener(event,()=>setTimeout(()=>agent18.tick(),1800))
 const health19=(()=>{
- const metrics={步数:['步',250000],活动能量:['千卡',30000],锻炼:['分钟',1440],静息心率:['次/分',300],平均心率:['次/分',300],步行跑步距离:['公里',500],睡眠时长:['分钟',1440]}
+ const metrics={步数:['步',250000],活动能量:['千卡',30000],静息能量:['千卡',20000],站立小时:['小时',24],已爬楼层:['层',5000],心率变异性:['毫秒',3000],有氧适能:['毫升/千克/分钟',150],锻炼:['分钟',1440],静息心率:['次/分',300],平均心率:['次/分',300],步行跑步距离:['公里',500],睡眠时长:['分钟',1440]}
  const stages=['深度','核心','快速眼动','未分期','清醒']
  function day(d){
   if(!/^\d{4}-\d\d-\d\d$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d||d>date()||d<'1900-01-01')throw Error('日期需为有效的年-月-日，不能晚于今天')
@@ -1370,7 +1370,7 @@ const health19=(()=>{
     if(!Object.hasOwn(metrics,k)||![1,2].includes(a.length))throw Error('请按设置说明检查指标名称和分隔符')
     const row=out[day(a.length===2?a[0]:d)]??={},v=a.at(-1).replace(/(?<=\d),(?=\d{3}(?:,|$|\s))/g,'').trim()
     const num=v.match(/^(\d+(?:\.\d+)?)\s*(.*)$/)
-    if(!num||+num[1]>metrics[k][1]||num[2]&&![metrics[k][0],...({活动能量:['kcal','大卡'],锻炼:['min'],睡眠时长:['min'],静息心率:['bpm','次/分钟'],平均心率:['bpm','次/分钟'],步行跑步距离:['km']}[k]||[])].includes(num[2]))throw Error('请检查数值，单位应为'+metrics[k][0])
+    if(!num||+num[1]>metrics[k][1]||num[2]&&![metrics[k][0],...({活动能量:['kcal','大卡'],静息能量:['kcal','大卡'],心率变异性:['ms'],有氧适能:['ml/kg/min','mL/kg/min'],锻炼:['min'],睡眠时长:['min'],静息心率:['bpm','次/分钟'],平均心率:['bpm','次/分钟'],步行跑步距离:['km']}[k]||[])].includes(num[2]))throw Error('请检查数值，单位应为'+metrics[k][0])
     if(k in row)throw Error('同一天每项只填一次，请先在快捷指令中汇总')
     row[k]=+num[1]
    }catch(e){throw Error('第 '+(i+1)+' 行 · '+e.message)}
@@ -1411,21 +1411,21 @@ const health19=(()=>{
    '<details><summary>首次设置 · 从睡眠开始</summary><p>1　打开 iPhone「快捷指令」，点＋，添加「查找健康样本」。类型选睡眠分析，开始日期选过去 2 天，按开始日期从早到晚排序，尽量只选 Apple Watch 来源。运行时允许快捷指令读取睡眠。</p>'+
    '<p>2　添加「重复每一项」。在循环内放「文本」，按下面格式输入。方括号部分要插入「重复项目」变量，点变量分别选开始日期、结束日期和值。两个日期都用自定格式 yyyy-MM-dd HH:mm:ss。</p><p>睡眠|[开始日期]|[结束日期]|[值]</p>'+
    '<p>3　循环结束后用「合并文本」把重复结果按新行合并，再「拷贝至剪贴板」。建议启用仅本机。运行后回这里粘贴，核对完整的一晚再保存。</p><small>按最后一段结束日归档，间隔超过 3 小时分开统计。清醒和卧床不算睡眠。阶段可用核心、深度、快速眼动、清醒。</small></details>'+
-   '<details><summary>添加运动和心率</summary><p>另建快捷指令，查找今天的健康样本，每个指标单独查找并授权。选一个来源，提取「值」，用「计算统计数据」求和，心率取平均值。按下方格式用「文本」组合，最后拷贝至剪贴板。只保留需要的行，方括号替换成对应数值变量。</p>'+
-   '<p>步数|[步数总和]<br>活动能量|[千卡总和]<br>锻炼|[锻炼分钟总和]<br>步行跑步距离|[公里总和]<br>静息心率|[每分钟次数]<br>平均心率|[每分钟次数]<br>睡眠时长|[睡眠分钟数]</p><small>也可手填。多天用 步数|2026-01-02|6800 这样的格式，每行一项。来源和时段不同，数值可能与健康 App 有差异。</small></details>'+
-   '<form id="appleForm"><label>未注明日期的指标归入<input type="date" name="day19" value="'+date()+'" max="'+date()+'" required></label><label>快捷指令结果<textarea name="raw19" rows="5" autocomplete="off" maxlength="150000" placeholder="步数|6800&#10;锻炼|32" required></textarea></label>'+submit('预览健康摘要')+'<div id="preview19" aria-live="polite"></div></form></details>'
+   '<details><summary>添加运动和心率</summary><p>另建快捷指令，查找同一自然日的健康样本，建议选昨天，并在导入时选对应日期，每个指标单独查找并授权。选一个来源，提取「值」，用「计算统计数据」求和，心率和心率变异性取平均值，有氧适能用最新值，站立只数达标小时。若快捷指令没有该项，可按健康 App 显示手填。按下方格式用「文本」组合，最后拷贝至剪贴板。只保留需要的行，方括号替换成对应数值变量。</p>'+
+   '<p>步数|[步数总和]<br>活动能量|[全天动态千卡总和]<br>静息能量|[全天静息千卡总和]<br>站立小时|[达标小时数]<br>已爬楼层|[层数总和]<br>心率变异性|[平均毫秒数]<br>有氧适能|[最新估算值]<br>锻炼|[锻炼分钟总和]<br>步行跑步距离|[公里总和]<br>静息心率|[每分钟次数]<br>平均心率|[每分钟次数]<br>睡眠时长|[睡眠分钟数]</p><small>也可手填。多天用 步数|2026-01-02|6800 这样的格式，每行一项。来源和时段不同，数值可能与健康 App 有差异。</small></details>'+
+   '<details><summary>如何用手表计算消耗</summary><p>全天佩戴时，导入活动能量并勾选用于结算。优先加上同批静息能量，缺少时用个人资料估算基础代谢。两种方式都不再叠加活动系数或手填运动。</p><p>只戴了半天可仅保存摘要。只记录某次训练，可在「记录 → 运动」填写本次动态卡路里。没有设备时沿用原估算。</p></details><form id="appleForm"><label>未注明日期的指标归入<input type="date" name="day19" value="'+date()+'" max="'+date()+'" required></label><label>快捷指令结果<textarea name="raw19" rows="5" autocomplete="off" maxlength="150000" placeholder="步数|6800&#10;锻炼|32" required></textarea></label>'+submit('预览健康摘要')+'<div id="preview19" aria-live="polite"></div></form></details>'
  }
  function archive(){
   const dates=Object.keys(data.health19||{}).sort().reverse()
   if(!dates.length)return ''
-  return '<details id="archive19"><summary>苹果健康 · '+dates.length+' 天</summary><small>与手填记录分开，不重复计入消耗。</small>'+dates.map(d=>'<details><summary>'+esc(d)+'</summary>'+card('',data.health19[d])+btn('apple:delete:'+esc(d),'删除这天的健康摘要')+'</details>').join('')+'</details>'
+  return '<details id="archive19"><summary>苹果健康 · '+dates.length+' 天</summary><small>与手填记录分开，不重复计入消耗。</small>'+dates.map(d=>'<details><summary>'+esc(d)+'</summary>'+card('',data.health19[d])+(data.health19[d].staleRest?'<small>旧静息值仅展示，结算使用估算基础代谢。</small>':'')+(data.health19[d].活动能量!=null?btn('apple:mode:'+esc(d),data.health19[d].fullDay?'已用于结算 · 改回估算':'用于全天结算'):'')+btn('apple:delete:'+esc(d),'删除这天的健康摘要')+'</details>').join('')+'</details>'
  }
  function preview(f,form){
   const el=form.querySelector('#preview19')
-  form.oninput=e=>{if(e.target.name!=='include19')el.replaceChildren()}
+  form.oninput=e=>{if(!el.contains(e.target))el.replaceChildren()}
   try{
    const days=parse(f.raw19,f.day19)
-   el.innerHTML='<p>取消勾选可跳过不完整的日期。同日同项会替换，睡眠整天替换，其他指标保留。</p>'+Object.entries(days).sort(([a],[b])=>b.localeCompare(a)).map(([d,r])=>(data.health19?.[d]?'<small>当天已有摘要</small>':'')+card(d,r)).join('')+btn('apple:save','确认保存到档案')
+   el.innerHTML='<p>取消勾选可跳过不完整的日期。同日同项和睡眠按天替换。更新活动能量时，请同时导入静息能量，旧静息值仅作展示。</p>'+Object.entries(days).sort(([a],[b])=>b.localeCompare(a)).map(([d,r])=>(data.health19?.[d]?'<small>当天已有摘要</small>':'')+card(d,r)+(r.活动能量!=null?'<label class="check"><input type="checkbox" name="whole20" value="'+esc(d)+'">确认是全天活动能量，用于结算</label><small>'+(r.静息能量>0?'加上本次静息能量':'缺静息能量，将按个人资料估算基础代谢')+'。不再累加手填运动。未勾选则该日恢复原估算。</small>':r.静息能量!=null?'<small>仅导入静息能量会恢复原估算。请在档案核对后重新启用。</small>':'')).join('')+btn('apple:save','确认保存到档案')
   }catch(e){el.textContent=e.message}
   el.scrollIntoView({block:'nearest'})
  }
@@ -1442,12 +1442,23 @@ const health19=(()=>{
     if(!selected.includes(d))continue
     const updated={...days[d]}
     if('睡眠时长'in row)delete updated.阶段
+    if('活动能量'in row||'静息能量'in row){
+     updated.fullDay=f.getAll('whole20').includes(d)&&'活动能量'in row
+     updated.staleRest='活动能量'in row&&!('静息能量'in row)&&updated.静息能量!=null
+    }
     days[d]={...updated,...row}
    }
   }else{
-   const d=day(a.slice(13))
+   const d=day(a.split(":").at(-1))
+   if(a.startsWith('apple:mode:')){
+    const row=days[d]
+    if(!row.fullDay&&!confirm('确认 '+d+' 的活动能量覆盖全天？将加上'+(!row.staleRest&&row.静息能量>0?'静息能量':'估算基础代谢')+'，忽略手填运动消耗和活动系数。'))return
+    days[d]={...row,fullDay:!row.fullDay}
+    focus=d
+   }else{
    if(!confirm('删除 '+d+' 的苹果健康摘要？手填记录和手机健康 App 不受影响。'))return
    delete days[d]
+   }
   }
   await save({...data,health19:days})
   draw(3)
