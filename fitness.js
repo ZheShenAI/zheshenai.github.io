@@ -29,7 +29,7 @@ const fit={
  settings(){
   const s=data.energy||{}
   return '<details id="energy"><summary>代谢与营养目标</summary><form id="energyForm"><p>成人估算，活动水平不含单独记录的训练。优先使用当天或之前最近一次实测体重。</p><div class="grid">'+
-   this.options('sex','公式参数',['男','女'],s.sex||(data.sex==='female'?'女':'男'))+field('birth','出生日期','date',s.birth||data.birthDate||'','required max="'+date()+'"')+
+   this.options('sex','公式参数',['请选择','男','女'],s.sex||(data.sex==='female'?'女':data.sex==='male'?'男':'请选择'))+field('birth','出生日期','date',s.birth||data.birthDate||'','required max="'+date()+'"')+
    this.n('h','身高 cm',data.height,100,250)+this.n('w','参考体重 kg',s.w||data.weightKg,25,350)+'</div>'+
    this.options('activity','日常活动',['久坐 × 1.2','轻度 × 1.375','中等 × 1.55'],s.activity)+
    this.n('delta','摄入调整 kcal（负数减量，0 维持）',s.delta||0,-500,500)+
@@ -51,7 +51,7 @@ const fit={
   const bmr=10*weight+6.25*data.height-5*age+(s.sex==='男'?5:-161)
   if(!(age>=18&&age<=110&&bmr>0&&data.height>=100&&weight>=25))return result
   const base=bmr*Number(String(s.activity).split('×')[1])
-  const exercise=work.reduce((n,r)=>n+Math.max(0,(Number(r.met)||Number(this.mets[r.title])||5)-1)*3.5*weight/200*(+r.minutes||0),0)
+  const exercise=work.reduce((n,r)=>n+Math.max(0,(Number(r.met??this.metFor(r.title))||1)-1)*3.5*weight/200*(+r.minutes||0),0)
   const tdee=Math.round(base+exercise),target=tdee+Number(s.delta)
   if(!Number.isFinite(target)||target<=0)return result
   return {...result,bmr:Math.round(bmr),exercise:Math.round(exercise),tdee,target,gap:tdee-result.kcal}
@@ -64,12 +64,12 @@ const fit={
   }
   return '<section id="dailyBalance"><header><b>每日结算</b><input aria-label="结算日期" type="date" id="balanceDate" max="'+date()+'" value="'+esc(d)+'"></header>'+
    (v.tdee?'<div class="fit-stats"><div>基础代谢<b>'+v.bmr+'</b></div><div>总消耗<b>'+v.tdee+'</b></div><div>'+(v.complete&&v.gap<0?'盈余':'热量缺口')+'<b>'+(v.complete?Math.abs(v.gap):'待确认')+'</b></div></div>'+
-   '<small>kcal · 总消耗含运动增量 '+v.exercise+'。按当前画像回算，均为估计。</small>'+
+   '<small>kcal · 总消耗含运动增量 '+v.exercise+'。按当前画像回算，均为估计。'+(v.work.some(r=>!Number(r.met??this.metFor(r.title)))?'未填强度的活动未计入消耗。':'')+'</small>'+
    line('热量 kcal','kcal',v.target)+['protein','carbs','fat'].map((k,i)=>line(['蛋白质 g','碳水 g','脂肪 g'][i],k,v.target*data.energy[k]/100/[4,4,9][i])).join(''):
    '<p>完善成人身高、体重和出生日期后自动估算基础代谢、每日总消耗和营养目标。</p>'+btn('fit:settings','设置代谢目标'))+
-   '<p>'+['早餐','午餐','晚餐','加餐','未分类'].map(s=>{
+   '<p>'+[...new Set(['早餐','午餐','晚餐','加餐','未分类',...v.meals.map(m=>m.slot||'未分类')])].map(s=>{
     const a=v.meals.filter(m=>(m.slot||'未分类')===s),known=a.filter(m=>this.has(m,'kcal'))
-    return !a.length?'':s+' '+(!known.length?'热量未填':this.sum(known,'kcal')+' kcal'+(known.length<a.length?'（未全）':''))
+    return !a.length?'':esc(s)+' '+(!known.length?'热量未填':this.sum(known,'kcal')+' kcal'+(known.length<a.length?'（未全）':''))
    }).filter(Boolean).join(' · ')+'</p>'+
    (v.meals.length&&v.meals.every(r=>this.has(r,'kcal'))?btn('fit:close',v.complete?'已记全 · 撤销确认':'确认当天饮食已记全'):'<small>餐食与热量记全后才能确认全天缺口。</small>')+'</section>'
  },
@@ -89,7 +89,7 @@ const fit={
  },
  training(){
   return '<details id="library"><summary>动作库 · 选择动作</summary>'+Object.entries(this.moves).map(([name,tip],i)=>'<div class="fit-move">'+btn('fit:move:'+i,name)+'<small>'+tip+'</small></div>').join('')+'</details>'+
-  field('title','运动名称','text','','required maxlength="80"')+'<div class="grid">'+field('minutes','时长（分钟）','number','','min=1 max=1440 required')+this.n('met','强度 MET',5,1,25)+'</div><small>默认中等力量训练。选择动作后可调整 MET。</small>'+
+  general17.custom('title','活动名称','',general17.suggestions(1,'title',[]))+'<div class="grid">'+field('minutes','时长（分钟）','number','','min=1 max=1440 required')+field('met','强度 MET（选填）','number','','min="1" max="25" step="any"')+'</div><small>可直接记录任意活动。未知强度留空，结算不计入该项的额外消耗。</small>'+
   '<details id="lifting"><summary>逐组记录与渐进超负荷</summary>'+field('gear','器械与重量口径','text','','placeholder="如：哑铃双手合计" maxlength="60"')+
   this.n('repGoal','每组目标次数',10,1,100,1)+'<div id="setRows"></div>'+btn('fit:plus','＋ 添加一组')+check('pain','有疼痛或不适')+'<div id="progression" aria-live="polite"></div></details>'
  },
@@ -110,11 +110,21 @@ const fit={
 
 Object.assign(fit,{
  jobs(){return Array.isArray(data.jobs)?data.jobs:[]},
- description(t){return (t.type==='train'?t.minutes+' 分钟 · '+(t.sets?t.sets+' 组 × '+t.reps+' 次 · ':''):'')+t.detail},
+ description(t){return [t.type==='train'&&t.minutes?t.minutes+' 分钟':'',t.type==='train'&&t.sets?t.sets+' 组 × '+t.reps+' 次':'',t.detail].filter(Boolean).join(' · ')},
  jobList(){
   const jobs=this.jobs()
   return '<details id="jobs" '+(jobs.some(t=>!t.done&&t.date<=date())?'open':'')+'><summary>计划任务 · '+jobs.filter(t=>!t.done).length+' 项待办</summary>'+
-   (jobs.length?jobs.map((t,i)=>'<div class="fit-job"><b>'+esc(t.date)+' · '+esc(t.title)+'</b><p>'+esc(this.description(t))+'</p>'+(t.done?btn('fit:undo:'+i,'已完成 · 重开'):btn('fit:start:'+i,t.type==='review'?'打开复盘':'开始记录')+btn('fit:done:'+i,'标为完成'))+btn('fit:remove:'+i,'删除任务')+'</div>').join(''):'<p>生成并确认计划后，在这里开始任务。</p>')+btn('fit:planner','制定计划')+'</details>'
+   (jobs.length?jobs.map((t,i)=>'<div class="fit-job"><b>'+esc(t.date)+' · '+esc(t.title)+'</b><p>'+esc(this.description(t))+'</p>'+(t.done?btn('fit:undo:'+i,'已完成 · 重开'):btn('fit:start:'+i,t.type==='review'?'打开复盘':'开始记录')+btn('fit:done:'+i,'标为完成'))+btn('fit:remove:'+i,'删除任务')+'</div>').join(''):'<p>可手动安排任务，保存在这台设备上。</p>')+
+   '<details id="manual17"><summary>＋ 手动添加任务</summary><form id="localJob17">'+field('date','计划日期','date',date(),'required')+
+   '<label>任务类型<select name="type"><option value="meal">饮食</option><option value="train">活动</option><option value="body">身体与睡眠</option><option value="review">查看周报与月报</option></select></label>'+
+   field('title','任务名称','text','','required maxlength="80"')+field('minutes','活动时长（分钟，选填）','number','','min=1 max=1440')+field('detail','备注（选填）','text','','maxlength="400"')+submit('保存到本机')+'</form></details>'+
+   (data.ai?btn('fit:planner','借助 AI 制定计划'):'')+'</details>'
+ },
+ async localJob(f){
+  if(!f.title.trim())throw Error('请填写任务名称')
+  const job={...f,title:f.title.trim(),id:crypto.randomUUID(),done:false}
+  await save({...data,jobs:[...this.jobs(),job]})
+  draw(0);general17.reveal('jobs')
  },
  planner(){
   return '<details id="planner"><summary>AI 训练计划与任务</summary><form id="planForm"><label>目标、可用器械与限制<textarea required maxlength="700" rows="3" name="goalText" placeholder="例如：每周两次居家训练，只有哑铃"></textarea></label>'+
@@ -143,6 +153,8 @@ Object.assign(fit,{
  },
  async saveLog(form,f){
   const rows=data.rows.slice(),old=this.edit==null?null:rows[this.edit],r={...old,...f,kind}
+  if(kind===0)r.slot=r.slot.trim()||'未分类'
+  if(kind===3&&!r.title.trim())throw Error('请填写照片标签')
   if(kind===1){
    r.title=r.title.trim();r.gear=r.gear.trim()
    r.sets=this.readSets(form);r.pain=!!f.pain
@@ -194,13 +206,14 @@ Object.assign(fit,{
   }
   this.progression()
  },
- metFor(title){return Object.hasOwn(this.mets,title)?this.mets[title]:5},
+ metFor(title){return Object.hasOwn(this.mets,title)?this.mets[title]:Object.hasOwn(this.moves,title)?5:''},
  async energySubmit(f){
+  if(!['男','女'].includes(f.sex))throw Error('请先选择估算公式参数。')
   if(+f.protein + +f.fat + +f.carbs!==100)throw Error('三项比例相加须为 100%')
   const age=+date().slice(0,4)-f.birth.slice(0,4)-Number(date().slice(5)<f.birth.slice(5))
   if(!(age>=18&&age<=110))throw Error('此估算仅适用于成人，请核对出生日期。')
   await save({...data,energy:f,height:f.h})
-  draw(0);document.querySelector('#dailyBalance').scrollIntoView()
+  draw(0);general17.reveal('dailyBalance')
  },
  rowText(r){
   return (r.slot?'<p>'+esc(r.slot)+'</p>':'')+(this.sets(r).length?'<p>'+esc(r.gear)+' · '+this.sets(r).map(s=>Number(s.kg)+' kg × '+Number(s.reps)).join('，')+'<br>容量 '+Math.round(this.volume(r)*10)/10+' kg·次</p>':'')+(r.pain?'<p>有不适记录</p>':'')
@@ -221,7 +234,7 @@ Object.assign(fit,{
   }
   if(cmd==='close'){
    const d=this.day||date(),closedDays={...data.closedDays,[d]:!data.closedDays?.[d]}
-   await save({...data,closedDays});draw(0);document.querySelector('#dailyBalance').scrollIntoView();return
+   await save({...data,closedDays});draw(0);document.querySelector('#dailyBalance')?.scrollIntoView();return
   }
   if(cmd==='settings'||cmd==='planner'){
    draw(cmd==='settings'?4:2)
@@ -247,7 +260,7 @@ Object.assign(fit,{
    jobs.push(...selected)
   }else if(cmd==='start'){
    if(t.type==='review'){
-    jobs[i]={...t,done:true};await save({...data,jobs});this.day=t.date>date()?date():t.date;draw(0);const r=document.querySelector('#reports');r.open=true;r.scrollIntoView();return
+    jobs[i]={...t,done:true};await save({...data,jobs});this.day=t.date>date()?date():t.date;draw(0);general17.reveal('reports');return
    }
    this.task=t.id;kind=['meal','train','body'].indexOf(t.type);draw(1);return
   }else if(cmd==='remove'){
@@ -255,7 +268,7 @@ Object.assign(fit,{
    jobs.splice(i,1)
   }else if(cmd==='done'||cmd==='undo')jobs[i]={...t,done:cmd==='done'}
   else return
-  await save({...data,jobs});this.draft=[];draw(0);const j=document.querySelector('#jobs');j.open=true;j.scrollIntoView()
+  await save({...data,jobs});this.draft=[];draw(0);general17.reveal('jobs')
  }
 })
 
@@ -380,7 +393,7 @@ window.addEventListener('pagehide',()=>fit.stop())
 document.addEventListener('toggle',e=>{if(e.target.id==='studio'&&!e.target.open)fit.stop()},true)
 document.addEventListener('change',e=>{
  if(e.target.id==='balanceDate'&&e.target.value&&e.target.value<=date()&&e.target.value>='1900-01-01'){
-  fit.day=e.target.value;draw(0);document.querySelector('#dailyBalance').scrollIntoView()
+  fit.day=e.target.value;draw(0);general17.reveal('dailyBalance')
  }
  if(e.target.id==='movie'&&e.target.files[0]){fit.start(e.target.files[0]);e.target.value=''}
 })
