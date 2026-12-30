@@ -1,7 +1,7 @@
 const main=document.querySelector('main'),err=document.querySelector('#err')
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const date=(n=0)=>{let d=new Date();d.setDate(d.getDate()+n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
-const kinds=['饮食','运动','身体','照片'],tabs=['首页','记录','助手','档案','我的']
+const kinds=['饮食','运动','身体','照片'],tabs=['首页','记录','哲神','档案','我的']
 let db,box,key,data,page=0,kind=0,link,busy=false,stamp
 const random=n=>crypto.getRandomValues(new Uint8Array(n))
 const enc=new TextEncoder()
@@ -70,7 +70,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.7</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>基础记录无需 API</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.7.1</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>微信收到后，点右上角「…」→ 分享 → 存储到文件 → 我的 iPhone。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -152,12 +152,10 @@ function overview(rows,today,meals,total,days,goal,tip,week){
  const sum=k=>meals.some(r=>r[k]!==''&&r[k]!=null)?total(meals,k):'—'
  const count=i=>today.filter(r=>r.kind===i).length
  const on=i=>general17.enabled(i)
- return general17.journal(today)+(on(2)&&points.length?'<article class="trend"><header><b>体重</b><div>'+ranges+'</div></header><div class="plot"><div>'+plot+'</div>'+mascot('ok')+'</div></article>':'')+
- '<div class="grid stats">'+(on(0)?card('今日摄入 · kcal',sum('kcal'),meals.some(r=>!fit.has(r,'kcal'))?'热量未全':meals.length+' 条饮食')+card('蛋白质 · g',sum('protein'),'今日已填合计'):'')+
- (on(1)?card('近七天运动',days+(goal?' / '+goal:'')+' 天','累计 '+total(week,'minutes')+' 分钟'):'')+
- (on(2)?card('身体与睡眠',count(2)+' 条','今日记录'):'')+(on(3)?card('照片日记',count(3)+' 条','今日记录'):'')+'</div>'+
- (goal&&on(1)?'<section><header><b>下一步 · 阶段目标</b>'+btn('4','设置目标')+'</header><p>'+tip+'</p><progress aria-label="七天运动目标" value="'+days+'" max="'+goal+'"></progress></section>':'')
-
+ return (on(2)?'<article class="trend"><header><b>体重</b><div>'+ranges+'</div></header><div class="plot"><div>'+plot+'</div>'+mascot('ok')+'</div></article>':'')+
+ '<div class="grid stats">'+(on(0)?card('今日摄入 · kcal',sum('kcal'),'饮食记录 '+meals.length+' 条'+(meals.some(r=>!fit.has(r,'kcal'))?' · 热量未全':''))+card('蛋白质 · g',sum('protein'),'今日已填合计'):'')+(on(1)?card('近七天运动',days+(goal?' / '+goal:'')+' 天','累计 '+total(week,'minutes')+' 分钟'):'')+(on(2)||on(3)?card('身体记录',count(2)?'已记录':'待记录','今日照片记录 '+count(3)+' 条'):'')+'</div>'+
+ (on(1)?'<section><header><b>下一步 · 阶段目标</b>'+btn('4','设置目标')+'</header><p>'+tip+'</p>'+(goal?'<progress aria-label="七天运动目标" value="'+days+'" max="'+goal+'"></progress>':'')+'</section>':'')+
+ '<section class="daily"><header><b>每日计划</b>'+btn('2','哲神观察')+'</header>'+['饮食管理','运动健身','身体记录','身材照片'].map((label,i)=>!on(i)?'':'<div><b>'+label+'</b><small>'+(count(i)?count(i)+' 条':'暂无记录')+'</small>'+btn('k'+i,count(i)?'再记录':'去记录')+'</div>').join('')+'</section>'
 }
 const portraitStyle=document.createElement('style')
 portraitStyle.textContent=`
@@ -200,26 +198,25 @@ function draw(p=page){
  const goal=Number(data.goal)||'',meals=today.filter(r=>!r.kind)
  const tip=goal?(days>=goal?'近七天已达到运动目标。':'近七天距目标还差 '+(goal-days)+' 个运动日。'):'近七天共记录 '+week.length+' 条。可按自己的习惯记录，无需设定运动目标。'
  const progress=goal?'<section><h2>近七天运动　'+days+' / '+goal+' 天</h2><progress value="'+days+'" max="'+goal+'"></progress><small>累计 '+total(week,'minutes')+' 分钟 · 按记录日期去重</small></section>' :''
- let h='<header><small>'+esc(data.name||'健康日记')+'　/　'+date()+'</small>'+btn('lock','锁定')+'</header><h1>'+['首页总览','记录'+kinds[kind],'健康助手','个人档案','我的设置'][p]+'</h1>'
+ let h='<header><small>'+esc(data.name||'哲神')+'　/　'+date()+'</small>'+btn('lock','锁定')+'</header><h1>'+['首页总览','记录'+kinds[kind],'哲神观察','个人档案','我的设置'][p]+'</h1>'
  if(!p){
-  const guide=general17.welcome()
-  h+=guide||overview(rows,today,meals,total,days,goal,tip,week)+(general17.enabled(0)?fit.daily(fit.day||date()):'')+(general17.enabled(4)?fit.report(fit.day||date()):'')+(general17.enabled(5)?fit.jobList():'')
+  h+=overview(rows,today,meals,total,days,goal,tip,week)+(general17.enabled(0)?fit.daily(fit.day||date()):'')+(general17.enabled(4)?fit.report(fit.day||date()):'')+(general17.enabled(5)?fit.jobList():'')
  }
- if(p===1)h+=group()+(kind===1?fit.studio():'')+(kind===3?'<section class="hint">'+mascot('camera')+'<div><b>照片日记</b><p>可以按日期、角度或用途添加标签。照片在本机加密保存。</p></div></section>':'')+'<section><form autocomplete="off" id="log">'+field('date','记录日期','date',date(),'required max="'+date()+'"')+[
+ if(p===1)h+=group()+(kind===1?fit.studio():'')+(kind===3?'<section class="hint">'+mascot('camera')+'<div><b>记录身材变化</b><p>尽量保持同样的光线和角度。照片在本机加密保存。</p></div></section>':'')+'<section><form autocomplete="off" id="log">'+field('date','记录日期','date',date(),'required max="'+date()+'"')+[
  general17.custom('slot','餐次（可自定义）','未分类',general17.suggestions(0,'slot',['早餐','午餐','晚餐','加餐','未分类']))+photoPicker(false)+'<div class="vision-tools"><small>选图后可识别，核对后再发送</small><div class="grid">'+btn('vision:meal','估算餐食')+btn('vision:label','识别营养表')+'</div></div>'+field('title','餐食名称','text','','required maxlength="80"')+num('kcal','热量（kcal）',20000)+'<div class="grid">'+num('protein','蛋白质（g）',1000)+num('carbs','碳水（g）',5000)+num('fat','脂肪（g）',2000)+'</div>',
  fit.training(),
  num('weight','体重（kg）',1000,'',0.1)+num('waist','腰围（cm）',500,'',1)+num('sleep','睡眠（小时）',24)+num('fatigue','疲劳（1 轻至 5 重）',5,'',1),
  general17.custom('title','照片标签','其他',general17.suggestions(3,'title',['正面','侧面','背面','其他']))
  ][kind]+(kind===3?photoPicker(true):'')+field('note','备注（选填）')+submit('保存记录')+'</form></section>'
  if(p===2){
-  h+=conversationPanel()+(data.ai?fit.planner():'')+(!general17.enabled(5)?fit.jobList():'')
+  h+=(data.ai?fit.planner():'')+conversationPanel()+(!general17.enabled(5)?fit.jobList():'')
  const tired=new Set(week.filter(r=>+r.fatigue>=4).map(r=>r.date)).size
  h+='<article>'+mascot('typing')+'<h2>本地分析</h2><p>'+tip+'</p></article>'+progress+'<section>近七天有 '+new Set(week.filter(r=>r.kind===0).map(r=>r.date)).size+' 天记录饮食。<p>'+(tired>=2?'有 '+tired+' 天疲劳评分达到 4 分，请核对恢复情况。':'疲劳高分记录不足两天，暂不判断趋势。')+'</p>'+btn('4','调整目标')+'</section><small>打开时根据记录计算，未调用在线模型。</small>'
  }
 
  if(p===3)h+=comparison()+general17.archive()+'<div id="history"></div>'+btn('more','查看更多')
  if(p===4){
-  h+='<details id="home17"><summary>首页偏好</summary>'+general17.prefs()+'</details>'+settingsPanel()+assistantPanel()+fit.settings()
+  h+=fit.settings()+settingsPanel()+assistantPanel()+'<details id="home17"><summary>首页偏好</summary>'+general17.prefs()+'</details>'
  link=URL.createObjectURL(new Blob([box],{type:'application/octet-stream'}))
  h+='<section><form autocomplete="off" id="profile">'+profileSummary()+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（选填）','number',goal,'min=1 max=7 placeholder="不设置"')+submit('保存个人设置')+'</form></section><section><div class="hint">'+mascot('serious')+'<h2>数据安全</h2></div><p>包含当前全部记录和照片。新手机导入后，用当前档案密码解锁。每次导出只包含当时的数据。</p><a download="哲神-'+date()+'.z13" href="'+link+'">导出加密包（备份或换机）</a></section>'+restore()+'<small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
  }
@@ -396,7 +393,7 @@ function conversationPanel(){
   html+=history.slice(-3).join('')
  }
  if(p?.secret){
-  html+='<form id="question" autocomplete="off"><label>'+esc(studio16.queue(p,false)[0]||'请先核对模型设置')+'<textarea rows="3" name="question" maxlength="2000" required placeholder="输入问题"></textarea></label>'+
+  html+='<form id="question" autocomplete="off"><label>'+esc(studio16.queue(p,false)[0]||'请先核对模型设置')+'<textarea rows="3" name="question" maxlength="2000" required placeholder="继续问哲神"></textarea></label>'+
   (t?.turns.length?check('history','附带本对话最近 3 轮'):'')+
   (data.preferences?.length?check('memory','附带个人记忆（'+data.preferences.length+' 条）'):'')+
   '<details><summary>本次附带的记录（默认不选）</summary>'+check('meals','近七天餐食与营养')+check('motion','近七天运动与训练组')+check('bodyStats','近七天身体与睡眠')+check('target','每周运动目标')+'<small>每类最多 30 条，不含照片及备注。</small></details>'+
@@ -904,18 +901,8 @@ const general17={
   if(!document.getElementById(id))document.querySelector('main nav').insertAdjacentHTML('beforebegin',id==='jobs'?fit.jobList():id==='reports'?fit.report(fit.day||date()):fit.daily(fit.day||date()))
   const section=document.getElementById(id);section.open=true;section.scrollIntoView()
  },
- prefs(first=false){
-  return '<section class="welcome17"><h2>'+(first?'想从哪里开始？':'首页显示哪些内容？')+'</h2><p>选出你想在首页看到的内容。日常记录保存在本机，不用配置 AI。</p><form id="prefs17"><div class="grid">'+this.choices.map((x,i)=>studio16.toggle('part'+i,x,this.enabled(i))).join('')+'</div><small>随时可以在「我的」里更改，隐藏的记录仍可在档案中查看。</small>'+submit(first?'开始使用':'保存首页偏好')+(first?btn('home17:skip','跳过，先看看'):'')+'</form></section>'
- },
- welcome(){
-  return !data.home17&&!data.rows.length?this.prefs(true):''
- },
- journal(today){
-  const items=['饮食','运动','身体与睡眠','照片'].map((s,i)=>{
-   const n=today.filter(r=>r.kind===i).length
-   return !this.enabled(i)?'':'<div><b>'+s+'</b><small>'+(n?n+' 条':'未记录')+'</small>'+btn('k'+i,n?'再记录':'记录')+'</div>'
-  }).join('')
-  return '<section class="daily"><header><b>今天</b>'+btn('home17:edit','调整首页')+'</header>'+(items||'<p>点击底部「记录」添加新内容。</p>')+'</section>'
+ prefs(){
+  return '<section class="welcome17"><h2>首页显示哪些内容？</h2><p>选出你想在首页看到的内容。日常记录保存在本机，不用配置 AI。</p><form id="prefs17"><div class="grid">'+this.choices.map((x,i)=>studio16.toggle('part'+i,x,this.enabled(i))).join('')+'</div><small>随时可以在「我的」里更改，隐藏的记录仍可在档案中查看。</small>'+submit('保存首页偏好')+'</form></section>'
  },
  suggestions(kind,key,defaults){
   return [...new Set([...defaults,...data.rows.filter(r=>r.kind===kind&&r[key]).reverse().map(r=>String(r[key]))])].slice(0,50)
@@ -938,8 +925,6 @@ const general17={
   await save({...data,home17});draw(0)
  },
  async action(a){
-  if(a==='edit'){draw(4);const panel=document.querySelector('#home17');panel.open=true;panel.scrollIntoView()}
-  if(a==='skip'){await save({...data,home17:[0,1,2,3,4,5]});draw(0)}
   if(a==='reset'){for(const e of document.querySelectorAll('#filters17 input,#filters17 select'))e.value='';this.filter()}
  }
 }
