@@ -5,32 +5,43 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.href.replace(/\/+$/,'')!==base)throw Error()
   const headers={'Content-Type':'application/json'}
   let endpoint=base,body
+  const convert=(m,format)=>!Array.isArray(m.content)?m.content:m.content.map(part=>{
+   if(part.type==='text')return format==='responses'?{type:'input_text',text:part.text}:format==='google'?{text:part.text}:part
+   const src=part.image_url.url
+   if(!src.startsWith('data:image/jpeg;base64,'))throw Error()
+   const data=src.split(',')[1]
+   if(format==='responses')return {type:'input_image',image_url:src}
+   if(format==='google')return {inline_data:{mime_type:'image/jpeg',data}}
+   return {type:'image',source:{type:'base64',media_type:'image/jpeg',data}}
+  })
+  const ali=url.hostname==='dashscope.aliyuncs.com'||url.hostname.endsWith('.maas.aliyuncs.com')
   switch(protocol){
    case 'openai-completions':
     if(!base.endsWith('/chat/completions'))endpoint+='/chat/completions'
     body={model,messages,stream:false,max_tokens:1200}
-    if(/^qwen3[.]5-omni-/.test(model)){
+    if(ali&&/^qwen3[.]5-omni-/.test(model)){
      body.stream=true;body.modalities=['text'];body.stream_options={include_usage:true}
-    }else if(/^qwen3[.]8-omni-/.test(model)){
+    }else if(ali&&/^qwen3[.]8-omni-/.test(model)){
      body.modalities=['text'];body.reasoning_effort='low'
-    }else if(/^qwen4-/.test(model))body.enable_thinking=false
-    else if(/^qwen3[.](5|6|7|8)-/.test(model))body.enable_thinking=false
-    if(/^doubao-seed-2/.test(model))body.thinking={type:'disabled'}
+    }else if(ali&&/^qwen4-/.test(model))body.enable_thinking=false
+    else if(ali&&/^qwen3[.](5|6|7|8)-/.test(model))body.enable_thinking=false
+    if(url.hostname.endsWith('.volces.com')&&/^doubao-seed-2/.test(model))body.thinking={type:'disabled'}
     break
    case 'openai-responses':
     if(!base.endsWith('/responses'))endpoint+='/responses'
-    body={model,input:messages,store:false}
+    body={model,input:messages.map(m=>({...m,content:convert(m,'responses')})),store:false,max_output_tokens:1200}
     break
    case 'anthropic-messages':
     if(!base.endsWith('/messages'))endpoint+=base.endsWith('/v1')?'/messages':'/v1/messages'
     headers['anthropic-version']='2023-06-01'
     headers['x-api-key']=token
-    body={model,max_tokens:2048,messages}
+    if(url.hostname==='api.anthropic.com')headers['anthropic-dangerous-direct-browser-access']='true'
+    body={model,max_tokens:1200,messages:messages.map(m=>({...m,content:convert(m,'anthropic')}))}
     break
    case 'google-generative-ai':
     if(!base.endsWith(':generateContent'))endpoint+=(base.endsWith('/models')?'/':'/models/')+encodeURIComponent(model)+':generateContent'
     headers['x-goog-api-key']=token
-    body={contents:messages.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))}
+    body={generationConfig:{maxOutputTokens:1200},contents:messages.map(m=>({role:m.role==='assistant'?'model':'user',parts:Array.isArray(m.content)?convert(m,'google'):[{text:m.content}]}))}
     break
    default:throw Error()
   }
@@ -40,7 +51,8 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
   if(!r.ok){
    const e=await r.json().catch(()=>null)
    const exhausted=r.status===403&&[e?.code,e?.error?.code].includes('AllocationQuota.FreeTierOnly')
-   postMessage({status:r.status,exhausted});return
+   const missing=r.status===404&&[e?.code,e?.error?.code].includes('model_not_found')
+   postMessage({status:r.status,exhausted,missing});return
   }
   let result
   if(body.stream&&r.headers.get('content-type')?.includes('text/event-stream')){
