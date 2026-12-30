@@ -1,6 +1,6 @@
 const scope = self.registration.scope
 const prefix = 'zhe13-pages:' + scope + ':'
-const cacheName = prefix + '18'
+const cacheName = prefix + '19'
 const motionAssets = new Set(['motion-worker.js','vision_bundle.mjs','pose_landmarker_lite.task','vision_wasm_internal.js',...[0,1,2].map(i=>'vision_wasm_internal.wasm.'+i)].map(file=>new URL(file,scope).href))
 const assets = ['index.html', 'fitness.js', 'app.js', 'model.js', 'icon.png', 'app.webmanifest',
   'chibi_wave.webp', 'chibi_full.webp', 'chibi_ok.webp', 'chibi_camera.webp', 'chibi_typing.webp', 'chibi_serious.webp']
@@ -12,8 +12,8 @@ self.oninstall = event => event.waitUntil(
   )
 )
 self.onactivate = event => event.waitUntil((async () => {
-  if(await caches.has(prefix+'17')){
-    const old=await caches.open(prefix+'17'),next=await caches.open(cacheName)
+  if(await caches.has(prefix+'18')){
+    const old=await caches.open(prefix+'18'),next=await caches.open(cacheName)
     for(const url of motionAssets){
       const file=await old.match(url)
       if(file)await next.put(url,file).catch(()=>{})
