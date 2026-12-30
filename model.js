@@ -9,7 +9,12 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
    case 'openai-completions':
     if(!base.endsWith('/chat/completions'))endpoint+='/chat/completions'
     body={model,messages,stream:false,max_tokens:1200}
-    if(/^qwen3[.](5|6|7|8)-/.test(model))body.enable_thinking=false
+    if(/^qwen3[.]5-omni-/.test(model)){
+     body.stream=true;body.modalities=['text'];body.stream_options={include_usage:true}
+    }else if(/^qwen3[.]8-omni-/.test(model)){
+     body.modalities=['text'];body.reasoning_effort='low'
+    }else if(/^qwen4-/.test(model))body.enable_thinking=false
+    else if(/^qwen3[.](5|6|7|8)-/.test(model))body.enable_thinking=false
     if(/^doubao-seed-2/.test(model))body.thinking={type:'disabled'}
     break
    case 'openai-responses':
@@ -32,8 +37,29 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
   if(protocol.startsWith('openai-'))headers.authorization='Bearer '+token
   const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(body),mode:'cors',
     credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
-  if(!r.ok){postMessage({status:r.status});return}
-  const result=await r.json()
+  if(!r.ok){
+   const e=await r.json().catch(()=>null)
+   const exhausted=r.status===403&&[e?.code,e?.error?.code].includes('AllocationQuota.FreeTierOnly')
+   postMessage({status:r.status,exhausted});return
+  }
+  let result
+  if(body.stream&&r.headers.get('content-type')?.includes('text/event-stream')){
+   let full='',usage,finished=false
+   for(const line of (await r.text()).split(/\r?\n/)){
+    if(!line.startsWith('data:'))continue
+    const raw=line.slice(5).trim()
+    if(!raw)continue
+    if(raw==='[DONE]'){finished=true;break}
+    const chunk=JSON.parse(raw)
+    if(chunk.error)throw Error()
+    const choice=chunk.choices?.[0],delta=choice?.delta?.content
+    if(typeof delta==='string')full+=delta
+    if(choice?.finish_reason==='stop')finished=true
+    if(chunk.usage)usage=chunk.usage
+   }
+   if(!finished)throw Error()
+   result={choices:[{message:{content:full}}],usage}
+  }else result=await r.json()
   const text=parts=>Array.isArray(parts)?parts.map(p=>typeof p==='string'?p:p?.text||'').join(''):''
   const content=result.choices?.[0]?.message?.content
   const answer=(typeof content==='string'?content:text(content))||result.output_text||

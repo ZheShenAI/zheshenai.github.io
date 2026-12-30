@@ -70,7 +70,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.5.1</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.6</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>微信收到后，点右上角「…」→ 分享 → 存储到文件 → 我的 iPhone。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -242,6 +242,7 @@ async function photo(file){
 }
 async function submitForm(form){
  const f=Object.fromEntries(new FormData(form))
+ if(['service16','route16','add16'].includes(form.id))return studio16.submit(form,f)
  if(form.id==='energyForm')return fit.energySubmit(f)
  if(form.id==='planForm')return fit.makePlan(f)
  if(form.id==='memory'||form.id==='provider'||form.id==='chooseModel'||form.id==='question'||form.id==='extras')return companionSubmit(form,f)
@@ -294,6 +295,7 @@ main.onclick=e=>{
  if(a.startsWith('photo:')){const row=data.rows[Number(a.slice(6))];if(row)showPictures(recordImages(row),row.date+' · '+(row.title||kinds[row.kind]));return}
 
  run(async()=>{
+ if(a.startsWith('route:'))return studio16.action(a.slice(6))
  if(a.startsWith('fit:'))return fit.action(a,e.target.closest('[data-a]'))
  if(a==='1'||a.startsWith('k'))fit.edit=fit.task=null
  if(a.startsWith('vision:'))return visionAction(a.slice(7))
@@ -302,7 +304,7 @@ main.onclick=e=>{
   f.token.value=''
   f.protocol.value='openai-completions'
   f.base.value=a==='qwen'?'https://dashscope.aliyuncs.com/compatible-mode/v1':'https://ark.cn-beijing.volces.com/api/v3'
-  f.model.value=a==='qwen'?'qwen3.5-flash':'doubao-seed-2-0-mini-260215'
+  f.model.value=a==='qwen'?'qwen3.5-flash':'doubao-seed-2-0-mini-260215';f.model.focus()
   return
  }
  if(a.startsWith('chat:'))return chatAction(a.slice(5))
@@ -361,16 +363,16 @@ async function openToken(p,k){
 const check=(name,label)=>'<label class="check"><input type="checkbox" name="'+name+'">'+label+'</label>'
 function settingsPanel(){
  const {preferences=[],ai}=data
- const providers=ai?.providers||[]
- const current=providers[ai?.index]
- const options=providers.flatMap((p,i)=>p.models.map((m,j)=>'<option value="'+i+':'+j+'" '+(current===p&&ai.model===m?'selected':'')+'>'+esc(p.name+' · '+m)+'</option>')).join('')
+
+
+
  return '<details id="extraPanel"><summary>从电脑补充导入</summary><p>保留手机健康记录和密码，合并普通对话与记忆。包内有 API 配置时可选择替换。</p><form id="extras" autocomplete="off">'+field('file','选择新导出的 .z13 包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+check('replace','同时导入包内的模型配置和密钥')+submit('预览补充内容')+'</form></details>'+
  '<details id="memoryPanel"><summary>个人记忆 · '+preferences.length+' 条</summary><form id="memory"><p>每行一条偏好，发送问题时可选是否附带。</p><textarea name="notes" rows="6" maxlength="15000" aria-label="个人记忆">'+esc(preferences.join('\n'))+'</textarea>'+submit('保存记忆')+'</form></details>'+
- '<details id="modelPanel"><summary>模型服务 · '+esc(ai?.model||'未配置')+'</summary>'+
- (current?'<p>'+esc(current.base)+'<br>'+esc(protocols[current.protocol])+' · '+(current.secret?'已加密保存密钥':'未保存密钥')+'</p><form id="chooseModel"><label>服务商与模型<select name="choice">'+options+'</select></label>'+submit('设为当前模型')+'</form>'+btn('chat:remove','移除当前服务商'):'')+
- '<p>使用独立限额密钥。服务商需允许网页直连。解锁后本页可使用密钥，换机备份也会包含密钥。</p><details><summary>新增或更新 API</summary><form autocomplete="off" id="provider"><p>图文模型快捷填写 · 切换会清空待填密钥</p><div class="grid">'+btn('qwen','千问 Flash')+btn('doubao','豆包 Mini')+'</div>'+field('base','服务商地址','url','','required placeholder="https://…/v1"')+
- '<label>协议<select name="protocol">'+Object.entries(protocols).map(([id,v])=>'<option value="'+id+'">'+v+'</option>').join('')+'</select></label>'+
- field('model','模型名称','text','','required maxlength="128"')+field('token','API Key','password','','required maxlength="4096"')+submit('加密保存并选用')+'</form></details></details>'
+ studio16.panel()
+
+
+
+
 }
 function conversationPanel(){
  const threads=data.threads||[],t=threads[threadIndex],p=data.ai?.providers[data.ai.index]
@@ -384,7 +386,7 @@ function conversationPanel(){
   html+=history.slice(-3).join('')
  }
  if(p?.secret){
-  html+='<form id="question" autocomplete="off"><label>'+esc(data.ai.model)+'<textarea rows="3" name="question" maxlength="2000" required placeholder="继续问哲神"></textarea></label>'+
+  html+='<form id="question" autocomplete="off"><label>'+esc(studio16.queue(p,false)[0]||'请先确认免费模型')+'<textarea rows="3" name="question" maxlength="2000" required placeholder="继续问哲神"></textarea></label>'+
   (t?.turns.length?check('history','附带本对话最近 3 轮'):'')+
   (data.preferences?.length?check('memory','附带个人记忆（'+data.preferences.length+' 条）'):'')+
   '<details><summary>本次附带的记录（默认不选）</summary>'+check('meals','近七天餐食与营养')+check('motion','近七天运动与训练组')+check('bodyStats','近七天身体与睡眠')+check('target','每周运动目标')+'<small>每类最多 30 条，不含照片及备注。</small></details>'+
@@ -398,7 +400,7 @@ async function chatAction(action){
   if(!confirm('从本机档案移除当前服务商和它的密钥？不会撤销服务商处的密钥。'))return
   const providers=data.ai.providers.filter((_,i)=>i!==data.ai.index)
   await save({...data,ai:providers.length?{providers,index:0,model:providers[0].models[0]}:undefined})
-  return chatAction('settings')
+  return studio16.show()
  }
  if(action==='pin'){
   const threads=data.threads.map((t,i)=>i===threadIndex?{...t,pinned:!t.pinned}:t)
@@ -411,11 +413,11 @@ function askWorker(payload){
   const w=new Worker('./model.js')
   const end=()=>{clearTimeout(timer);w.terminate()}
   const fail=()=>{end();reject(Error('连接未成功。请检查网络、服务地址及服务商是否允许网页直连。'))}
-  const timer=setTimeout(fail,60000)
+  const timer=setTimeout(fail,120000)
   w.onerror=fail
   w.onmessage=({data:r})=>{
    end()
-   if(r.answer||r.usage)resolve(r)
+   if(r.exhausted||r.answer||r.usage)resolve(r)
    else if(!r.status)fail()
    else reject(Error(r.status===401||r.status===403?'模型服务拒绝访问，请核对密钥与权限':r.status===429?'请求受限，请检查额度或稍后再试':'模型没有返回可用回答，请检查协议和模型'))
   }
@@ -442,11 +444,11 @@ async function companionSubmit(form,f){
   const preferences=[...new Set(f.notes.split('\n').map(v=>v.trim()).filter(Boolean))]
   await save({...data,preferences});return draw(4)
  }
- if(form.id==='chooseModel'){
-  const [index,j]=f.choice.split(':').map(Number)
-  await save({...data,ai:{...data.ai,index,model:data.ai.providers[index].models[j]}})
-  return draw(2)
- }
+
+
+
+
+
  if(form.id==='provider'){
   const base=checkedBase(f.base.trim()),model=f.model.trim(),protocol=f.protocol
   if(!model||!f.token.trim()||!Object.hasOwn(protocols,protocol))throw Error('请填写服务商、模型和密钥')
@@ -454,9 +456,14 @@ async function companionSubmit(form,f){
   let index=providers.findIndex(v=>v.base===base&&v.protocol===protocol)
   if(index<0)index=providers.length
   else if(!confirm('将更新这个地址下的密钥，并保留原模型列表。确认保存？'))return
-  const p={name:new URL(base).host,base,protocol,models:[...new Set([...(providers[index]?.models||[]),model])]}
+  const prev=providers[index]
+  let p={name:new URL(base).host,base,protocol,models:[...new Set([...(prev?.models||[]),model])]}
+  if(studio16.ali(p)&&model===studio16.names[0])p=studio16.preset(p,true)
   p.secret=await sealToken(p,f.token.trim(),key);providers[index]=p
-  await save({...data,ai:{providers,index,model}});return draw(2)
+  await save({...data,ai:{providers,index,model}})
+  return studio16.ali(p)?studio16.show('密钥已保存，请核对模型和免费额度。'):draw(2)
+
+
  }
  const question=f.question.trim()
  if(!question)throw Error('请写下问题')
@@ -475,7 +482,7 @@ async function companionSubmit(form,f){
 // Mobile assistant. All prompts, selected images and price estimates are reviewed locally first.
 function assistantPanel(){
  const ai=data.ai, u=monthUsage()
- return '<details id="costPanel"><summary>本月用量 · 约 ¥'+u.cost.toFixed(4)+' / '+limitYuan()+' 元</summary><p>'+u.calls+' 次成功回答 · 输入 '+u.input+' / 输出 '+u.output+' Token</p><small>含估算 '+u.approx+' 次。仅统计本机成功返回，失败请求或其他设备可能另计费。以服务商账单为准。</small><form id="rates">'+num('limit','月预算提醒（元）',10000,limitYuan(),0.001)+num('inRate','每百万输入 Token（元）',10000,prices()[0])+num('outRate','每百万输出 Token（元）',10000,prices()[1])+'<p>全局参考价，默认按千问 3.5 Flash、豆包 2.0 Mini 短请求估算。换模型请核对价格，达到预算的 80% 会提醒。</p>'+submit('保存预算和单价')+'</form></details>'
+ return '<details id="costPanel"><summary>本月用量 · 参考 ¥'+u.cost.toFixed(4)+' / '+limitYuan()+' 元</summary><p>'+u.calls+' 次成功回答 · 输入 '+u.input+' / 输出 '+u.output+' Token</p><small>含估算 '+u.approx+' 次。仅统计本机成功返回，失败请求或其他设备可能另计费。以服务商账单为准。</small>' +usage16(u)+ '<form id="rates">'+num('limit','月预算提醒（元）',10000,limitYuan(),0.001)+num('inRate','每百万输入 Token（元）',10000,prices()[0])+num('outRate','每百万输出 Token（元）',10000,prices()[1])+'<p>全局参考价仅供未设单价的模型使用。达到预算 80% 会提醒。</p>'+submit('保存预算和单价')+'</form></details>'
 }
 const limitYuan=()=>Number(data.rates?.limit)>0?Number(data.rates.limit):5
 const prices=()=>[Number(data.rates?.inRate??0.2),Number(data.rates?.outRate??2)]
@@ -485,44 +492,112 @@ function monthUsage(){
  if(u?.month===month&&['cost','input','output','calls','approx'].every(k=>Number.isFinite(u[k])&&u[k]>=0))return {...u}
  return {month,cost:0,input:0,output:0,calls:0,approx:0}
 }
-function charge(i,o){const [a,b]=prices();return (i*a+o*b)/1e6}
+
 function activeAI(){
  const ai=data.ai,p=ai?.providers?.[ai.index]
  if(!p?.secret)throw Error('请先到「我的 → 模型服务」配置可用的模型和密钥。')
  return {p,model:ai.model}
 }
+function usage16(u){
+ const rows=Array.isArray(u.byModel)?u.byModel:[],old=u.calls-rows.reduce((n,r)=>n+r.calls,0)
+ return '<h2>按模型统计</h2>'+(old>0?'<small>升级前有 '+old+' 次未区分模型。</small>':'')+(u.last?'<p>最近使用 · '+esc(u.last)+'</p>':'')+rows.map(r=>
+ '<div class="routeBox"><b>'+esc(r.model)+'</b><small>'+esc(r.host)+' · '+r.calls+' 次</small>文字 '+r.text+' 次 · 图片 '+r.image+' 次<br>输入 '+r.input+' / 输出 '+r.output+'<small>参考价 ¥'+r.cost.toFixed(4)+' · 估算用量 '+r.approx+' 次</small></div>').join('')+'<small>参考价未扣免费额度，不是实付。以服务商账单为准。</small>'
+}
+function charge16(p,m,i,o){
+ const x=studio16.info(p,m),[a,b]=studio16.reference(p,m,i)
+ return (i*(x.in??a)+o*(x.out??b))/1e6
+}
 async function reviewed(messages,images=[]){
- const {p,model}=activeAI()
- if(images.length&&p.protocol!=='openai-completions')throw Error('识图请选用支持图片的 Chat Completions 兼容模型。')
+ const {p}=activeAI(),photo=images.length>0
+ if(photo&&p.protocol!=='openai-completions')throw Error('请使用支持图片的 Chat Completions 兼容模型。')
+ const list=studio16.queue(p,photo),free=studio16.free(p,list[0])
+ if(!list.length)throw Error('未发送。请在「我的 → 模型服务」核对免费模型、到期日与余额，并确认百炼已开启用完即停。')
  const preview=messages.map(m=>(m.role==='user'?'我':'哲神')+' · '+m.content).join('\n\n')
- const input=Math.ceil(preview.length*1.1)+images.length*1600
- const cost=charge(input,1200),u=monthUsage(),limit=limitYuan()
+ const input=Math.ceil(preview.length*1.1)+images.length*1600,u=monthUsage(),limit=limitYuan()
+ const cost=Math.max(...list.map(m=>charge16(p,m,input,1200)))
  const warn=u.cost+cost>=limit*.8
  const dialog=document.createElement('dialog')
  dialog.className='ai-review'
- dialog.innerHTML='<h2>核对后发送</h2><p>'+esc(p.base)+'<br>'+esc(model)+'</p><small>会向此服务商发送密钥、以下文字及 '+images.length+' 张压缩图。请检查隐私，可能产生费用。</small><div class="ai-images">'+images.map(src=>'<img alt="待发送照片" src="'+esc(src)+'">').join('')+'</div><div class="bubble"></div><p>按 1,200 输出 Token 估算本次 ¥'+cost.toFixed(4)+' · 本月约 ¥'+u.cost.toFixed(4)+' / '+limit+' 元</p><form method="dialog">'+(warn?'<label class="check"><input type="checkbox" required>接近或超出预算，仍要发送</label>':'')+'<div class="grid"><button value="cancel" formnovalidate autofocus>取消</button><button class="online" value="send">确认发送</button></div></form>'
+ dialog.innerHTML='<h2>核对后发送 · '+(photo?'图片':'文字')+'</h2><b>'+esc(list[0])+'</b><p>'+esc(p.base)+'</p>'+
+  (list.length>1?'<p>仅额度耗尽时依次尝试<br>'+list.slice(1).map(esc).join(' → ')+'</p>':'')+
+  '<small>'+(free?'按你确认的百炼用完即停设置发送，无法在线核验，开关关闭可能扣费。':'本次可能产生费用。')+'将向此地址发送密钥、以下文字和 '+images.length+' 张压缩图。</small><div class="ai-images">'+images.map(src=>'<img alt="待发送照片" src="'+esc(src)+'">').join('')+'</div><div class="bubble"></div><p>按 1,200 输出 Token 参考价约 ¥'+cost.toFixed(4)+' · 本月参考 ¥'+u.cost.toFixed(4)+' / '+limit+' 元，未扣除免费额度。</p><form method="dialog">'+
+  (!free&&studio16.ali(p)?'<label class="check"><input type="checkbox" required>同意本次可能付费的调用</label>':'')+
+  (warn?'<label class="check"><input type="checkbox" required>接近或超出预算，仍要发送</label>':'')+
+  '<div class="grid"><button value="cancel" formnovalidate autofocus>取消</button><button class="online" value="send">确认发送</button></div></form>'
  dialog.querySelector('.bubble').textContent=preview
  document.body.append(dialog)
  const yes=await new Promise(resolve=>{dialog.onclose=()=>resolve(dialog.returnValue==='send');dialog.showModal()})
  dialog.remove()
  if(!yes)return
  if(!navigator.onLine)throw Error('当前离线，未发送。')
- if(images.length){
-  const last=messages.at(-1)
+ const payload=messages.map(m=>({...m}))
+ if(photo){
+  const last=payload.at(-1)
   last.content=[{type:'text',text:last.content},...images.map(url=>({type:'image_url',image_url:{url}}))]
  }
- err.textContent='等待模型回复…'
- let result
- try{result=await askWorker({base:checkedBase(p.base),protocol:p.protocol,model,token:await openToken(p,key),messages})}
- finally{err.textContent=''}
- const {answer,usage}=result
- const actual=Number.isSafeInteger(usage?.input)&&usage.input>0&&Number.isSafeInteger(usage.output)&&usage.output>0
- const i=actual?usage.input:input,o=actual?usage.output:Math.ceil(answer.length*1.1)
- u.input+=i;u.output+=o;u.calls++;u.cost+=charge(i,o);if(!actual)u.approx++
- await save({...data,meter:u})
- if(!answer)throw Error('未收到有效回答，请检查模型的图文能力。')
- return answer
+ const token=await openToken(p,key)
+ for(const model of list){
+  const current=studio16.current()
+  if(free&&!studio16.free(current,model))continue
+  err.textContent='等待 '+model+' 回复…'
+  let result
+  try{result=await askWorker({base:checkedBase(p.base),protocol:p.protocol,model,token,messages:payload})}
+  finally{err.textContent=''}
+  const update=patch=>({...current,limits:current.models.map(m=>({...studio16.info(current,m),model:m,...(model===m?patch:{})}))})
+  if(result.exhausted){
+   if(!studio16.ali(p))throw Error('服务商拒绝调用，请核对额度。')
+   await studio16.store(update({blocked:true}))
+   continue
+  }
+  const {answer,usage}=result
+  if(!answer)throw Error('未收到有效回答，请核对模型的图文能力。')
+  const actual=Number.isSafeInteger(usage?.input)&&usage.input>0&&Number.isSafeInteger(usage.output)&&usage.output>=0
+  const inputUsed=actual?usage.input:input,output=actual?usage.output:Math.ceil(answer.length*1.1)
+  const delta=charge16(current,model,inputUsed,output)
+  u.byModel=Array.isArray(u.byModel)?u.byModel.map(v=>({...v})):[]
+  const host=new URL(p.base).host
+  let row=u.byModel.find(r=>r.model===model&&r.host===host)
+  if(!row){row={host,model,input:0,output:0,calls:0,text:0,image:0,cost:0,approx:0};u.byModel.push(row)}
+  row[photo?'image':'text']++;u.last=model
+  for(const item of [row,u]){item.input+=inputUsed;item.output+=output;item.cost+=delta;item.calls++;if(!actual)item.approx++}
+  const left=studio16.info(current,model).left,ai=data.ai,providers=ai.providers.slice()
+  if(left!=null)providers[ai.index]=update({left:Math.max(0,left-inputUsed-output)})
+  await save({...data,meter:u,ai:{...ai,providers}})
+  return answer
+ }
+ throw Error('可用免费额度已耗尽或过期，已停止。请到「我的 → 模型服务」核对额度，未自动转付费。')
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function coachContext(f){
  const context={}
  const rows=data.rows.filter(r=>r.date>=date(-6)&&r.date<=date()).reverse().sort((a,b)=>b.date.localeCompare(a.date))
@@ -576,4 +651,122 @@ async function visionAction(mode){
  for(const k of fields)form.elements[k].value=valid(k)?Math.round(obj[k]*factor*10)/10:''
  form.elements.kcal.scrollIntoView({block:'center'})
 }
+// V1.6 · routes stay with a provider and share its sealed credential.
+const studio16={
+ names:['qwen4-max','qwen3-vl-plus','qwen3.8-omni-flash','qwen3.5-omni-plus'],
+ reference(p,m,i=0){
+  if(!this.ali(p))return prices()
+  return [[10,30],i<=32000?[1,10]:i<=128000?[1.5,15]:[3,30],[.8,2.7],[7,40]][this.names.indexOf(m)]||prices()
+ },
+ ali(p){return p.protocol==='openai-completions'&&/^https:\/\/(?:dashscope\.aliyuncs\.com|[a-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com)\/compatible-mode\/v1(?:\/chat\/completions)?$/.test(p.base)},
+ current(){return data.ai?.providers[data.ai.index]},
+ config(p){
+  const r=p.routing||{},text=p.models.includes(r.text)?r.text:(p.models.includes(data.ai.model)?data.ai.model:p.models[0])
+  return {text,image:p.models.includes(r.image)?r.image:text,backup:r.backup||'',photoBackup:r.photoBackup||'',auto:r.auto===true,paid:!this.ali(p)||r.paid===true,prefer:r.prefer!==false}
+ },
+ info(p,m){return Array.isArray(p.limits)?p.limits.find(x=>x?.model===m)||{}:{}},
+ free(p,m){const x=this.info(p,m);return this.ali(p)&&x.stop===true&&!x.blocked&&(!x.until||x.until>=date())&&(x.left==null||x.left>0)},
+ queue(p,photo){
+  const r=this.config(p),primary=photo?r.image:r.text,second=photo?r.photoBackup:r.backup
+  if(!this.ali(p))return [primary]
+  const names=[...new Set([primary,...(r.auto?[second,...this.names]:[])])].filter(m=>p.models.includes(m))
+  const free=names.filter(m=>this.free(p,m))
+  if(r.paid&&(!r.prefer||!free.length)&&!this.free(p,primary))return [primary]
+  return free
+ },
+ select(p,k,label,value,optional=false){
+  return '<label>'+label+'<select name="'+k+'">'+(optional?'<option value="">按推荐顺序</option>':'')+p.models.map(m=>'<option '+(m===value?'selected':'')+'>'+esc(m)+'</option>').join('')+'</select></label>'
+ },
+ toggle(k,label,on){return '<label class="check"><input type="checkbox" name="'+k+'" '+(on?'checked':'')+'>'+label+'</label>'},
+ preset(p,reset=false){
+  const models=[...new Set([...p.models,...this.names])]
+  return {...p,models,routing:reset||!p.routing?{text:this.names[0],image:this.names[1],backup:this.names[2],photoBackup:this.names[2],auto:true,prefer:true,paid:false}:p.routing}
+ },
+ line(x){
+  if(x.blocked)return '额度已用尽'
+  if(x.until&&x.until<date())return '已过期'
+  if(x.left===0)return '本机余量为 0'
+  return (x.stop?'已确认用完即停':'未确认免费保护')+(x.left!=null?' · 约余 '+Number(x.left).toLocaleString():'')
+ },
+ panel(){
+  const p=this.current(),ai=data.ai,r=p&&this.config(p),ali=p&&this.ali(p),image=p?.protocol==='openai-completions'
+  let h='<details id="modelPanel"><summary>模型服务 · '+(p?esc(r.text):'未配置')+'</summary>'
+  if(p){
+   h+='<div class="routeStatus"><b>'+esc(new URL(p.base).hostname)+'</b><small>'+esc(protocols[p.protocol])+' · '+(p.secret?'密钥已加密':'未保存密钥')+'</small>'+
+    ['文字','图片'].slice(0,image?2:1).map((s,i)=>'<p>'+s+'　'+esc(this.queue(p,i)[0]||'等待确认免费额度')+'</p>').join('')+'</div>'
+   if(ai.providers.length>1)h+='<form id="service16"><label>切换服务商<select name="service">'+ai.providers.map((v,i)=>'<option value="'+i+'" '+(v===p?'selected':'')+'>'+esc(v.base+' · '+protocols[v.protocol])+'</option>').join('')+'</select></label>'+submit('切换服务商')+'</form>'
+   if(ali)h+=btn('route:preset','套用百炼四模型方案')+'<small>文字选 Max，图片选 VL，两款 Omni 备用。沿用已保存的密钥。</small>'
+   h+='<form id="route16"><h2>模型分工</h2>'+this.select(p,'text','文字 · 对话和训练计划',r.text)+(image?this.select(p,'image','图片 · 餐食、营养表和照片对比',r.image):'<small>此协议仅支持文字。图片需选 Chat Completions 兼容服务。</small>')
+   if(ali){
+    h+='<div class="routeBox">'+this.toggle('prefer','优先使用免费额度',r.prefer)+this.toggle('auto','免费额度耗尽后自动切换',r.auto)+this.select(p,'backup','文字优先备用',r.backup,true)+this.select(p,'photoBackup','图片优先备用',r.photoBackup,true)+
+     '<small>先选主模型，再选备用，最后按 Max、VL、Omni Flash、Omni Plus 顺序尝试可用免费模型。仅在同一服务商内切换。</small>'+
+     this.toggle('paid','允许手动确认可能付费的调用',r.paid)+'<small>不会自动转付费。免费保护依赖百炼控制台的开关，软件无法核实云端设置。</small></div>'+
+     '<h2>免费额度</h2><a href="https://bailian.console.aliyun.com/cn-beijing/costing-balance/free-quota" target="_blank" rel="noopener noreferrer">打开百炼核对额度 ↗</a><p>请先在百炼逐个开启「用完即停」，再勾选对应模型。余量、到期日选填，按本机成功请求估算，留空不限制。</p>'
+   }
+   h+=p.models.map((m,j)=>{
+    const x=this.info(p,m),[rateIn,rateOut]=this.reference(p,m)
+    return '<div class="routeBox"><b>'+esc(m)+'</b>'+(ali?'<small>'+esc(this.line(x))+'</small>'+this.toggle('stop'+j,'已在百炼开启用完即停',x.stop)+
+     (x.blocked?this.toggle('reset'+j,'已核实额度恢复，解除停用',false):''):'')+
+     '<details><summary>'+(ali?'余量、期限和单价':'设置单价')+'</summary>'+(ali?field('left'+j,'当前剩余 Token','number',x.left??'','min="0" max="10000000000" step="1" placeholder="以控制台为准"')+field('until'+j,'到期日','date',x.until||''):'')+
+     '<small>每百万 Token 参考价。留空使用默认值，短请求输入 ¥'+rateIn+'、输出 ¥'+rateOut+'。</small><div class="grid">'+num('in'+j,'输入 / 元',10000,x.in??'')+num('out'+j,'输出 / 元',10000,x.out??'')+'</div></details></div>'
+   }).join('')+submit('保存模型分工和额度')+'</form>'+
+   '<details><summary>添加其他模型</summary><form id="add16">'+field('model','模型 ID','text','','required maxlength="128"')+submit('共用当前密钥添加')+'</form></details>'+
+   '<p>保存后测试，只会发送示例内容。</p><div class="grid">'+btn('route:test','测试文字')+(image?btn('route:picture','测试图片'):'')+'</div><p role="status" id="test16"></p>'
+  }
+  h+='<details id="addService16" '+(!p?'open':'')+'><summary>新增或更新 API</summary><form id="provider" autocomplete="off"><p>百炼只需填写一次密钥。切换预设会清空待填密钥。</p>'+btn('route:ali','百炼 · 四模型快捷配置')+'<div class="grid">'+btn('qwen','千问 Flash')+btn('doubao','豆包 Mini')+'</div>'+
+   field('base','服务商地址','url','','required placeholder="https://…/v1"')+'<label>协议<select name="protocol">'+Object.entries(protocols).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
+   field('model','模型名称','text','','required maxlength="128"')+field('token','API Key','password','','required maxlength="4096"')+
+   '<small>密钥加密保存在本机，导出备份也会包含密钥。请勿分享。</small>'+submit('加密保存并选用')+'</form></details>'+(p?btn('chat:remove','移除当前服务商'):'')+'</details>'
+  return h
+ },
+ async store(p,index=data.ai.index){
+  const providers=data.ai.providers.slice();providers[index]=p
+  await save({...data,ai:{providers,index,model:this.config(p).text}})
+ },
+ show(msg){
+  draw(4);const d=document.querySelector('#modelPanel');d.open=true;d.scrollIntoView()
+  if(msg)d.querySelector('.routeStatus').insertAdjacentHTML('beforeend','<small role="status">'+esc(msg)+'</small>')
+ },
+ async submit(form,f){
+  const p=this.current()
+  if(form.id==='service16'){const i=Number(f.service);await this.store(data.ai.providers[i],i)}
+  if(form.id==='add16'){
+   const m=f.model.trim()
+   if(!m||/\s/.test(m)||p.models.includes(m))throw Error('请输入未添加过的模型 ID')
+   await this.store({...p,models:[...p.models,m]})
+  }
+  if(form.id==='route16'){
+   if(!p.models.includes(f.text)||f.image&&!p.models.includes(f.image))throw Error('请重新选择模型')
+   if(f.paid&&!p.routing?.paid&&!confirm('可能产生真实费用。仅在发送前再次确认后调用，继续开启？'))return
+   const routing={text:f.text,image:f.image||f.text,auto:!!f.auto,prefer:!!f.prefer,paid:!!f.paid,backup:f.backup,photoBackup:f.photoBackup}
+   const val=k=>f[k]?Number(f[k]):null
+   const limits=p.models.map((model,j)=>({model,stop:!!f['stop'+j],blocked:!!this.info(p,model).blocked&&!f['reset'+j],left:val('left'+j),until:f['until'+j]||'',in:val('in'+j),out:val('out'+j)}))
+   await this.store({...p,routing,limits})
+  }
+  this.show('已保存')
+ },
+ async action(a){
+  const p=this.current()
+  if(a==='ali'){
+   const f=document.querySelector('#provider').elements
+   f.base.value='https://dashscope.aliyuncs.com/compatible-mode/v1';f.protocol.value='openai-completions';f.token.value='';f.model.value=this.names[0];f.token.focus();return
+  }
+  if(a==='preset'){
+   if(!this.ali(p)||!confirm('切换为百炼四模型分工，保留密钥和额度记录，关闭付费。继续？'))return
+   await this.store(this.preset(p,true));this.show('已套用，请核对并勾选免费额度保护');return
+  }
+  const photo=a==='picture',images=[]
+  if(photo){
+   const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')
+   g.fillStyle='red';g.fillRect(0,0,256,256);images.push(c.toDataURL('image/jpeg'))
+  }
+  let result
+  try{result=await reviewed([{role:'user',content:photo?'请只说出这张图的主要颜色。':'请只回复连接成功。'}],images)}
+  catch(e){document.querySelector('#test16').textContent=e.message;throw e}
+  if(result){this.show('测试返回 · '+data.meter.last+' · '+result.slice(0,80));document.querySelector('#costPanel').open=true}
+ }
+}
+const style16=document.createElement('style')
+style16.textContent='#modelPanel,#costPanel{overflow-wrap:anywhere}#modelPanel select,#modelPanel input:not([type=checkbox]){width:100%;min-width:0;max-width:100%;box-sizing:border-box}#modelPanel label,#modelPanel form{min-width:0}#modelPanel button{margin:5px 0;font-size:15px}#modelPanel small,#costPanel small{display:block;line-height:1.6}.routeStatus,.routeBox{padding:14px;margin:12px 0;border-radius:14px;background:var(--wash)}.routeStatus{background:linear-gradient(125deg,var(--wash),var(--ice));border-left:4px solid var(--green)}.routeStatus p{margin:6px 0;font-weight:600}.routeBox details{margin:8px 0 0;padding:10px}.routeBox summary{font-size:14px}#modelPanel .check{display:flex;align-items:center;gap:8px;font-size:15px;min-height:40px}#modelPanel .check input{flex:none}#modelPanel a{font-weight:600;color:var(--green)}#modelPanel #route16 .go{width:100%}'
+document.head.append(style16)
 init().catch(fail)
