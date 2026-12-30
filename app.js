@@ -70,7 +70,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.8</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.9</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -216,9 +216,9 @@ function draw(p=page){
  h+='<article>'+mascot('typing')+'<h2>本地分析</h2><p>'+tip+'</p></article>'+progress+'<section>近七天有 '+new Set(week.filter(r=>r.kind===0).map(r=>r.date)).size+' 天记录饮食。<p>'+(tired>=2?'有 '+tired+' 天疲劳评分达到 4 分，请核对恢复情况。':'疲劳高分记录不足两天，暂不判断趋势。')+'</p>'+btn('4','调整目标')+'</section><small>打开时根据记录计算，未调用在线模型。</small>'
  }
 
- if(p===3)h+=comparison()+general17.archive()+'<div id="history"></div>'+btn('more','查看更多')
+ if(p===3)h+=comparison()+health19.archive()+general17.archive()+'<div id="history"></div>'+btn('more','查看更多')
  if(p===4){
-  h+=fit.settings()+settingsPanel()+assistantPanel()+'<details id="home17"><summary>首页偏好</summary>'+general17.prefs()+'</details>'+move18.settings()+agent18.controls()
+  h+=fit.settings()+settingsPanel()+assistantPanel()+'<details id="home17"><summary>首页偏好</summary>'+general17.prefs()+'</details>'+move18.settings()+agent18.controls()+health19.panel()
  link=URL.createObjectURL(new Blob([box],{type:'application/octet-stream'}))
  h+='<section><form autocomplete="off" id="profile">'+profileSummary()+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（选填）','number',goal,'min=1 max=7 placeholder="不设置"')+submit('保存个人设置')+'</form></section>'+move18.backup()+restore()+'<small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
  }
@@ -247,6 +247,7 @@ async function photo(file){
 }
 async function submitForm(form){
  const f=Object.fromEntries(new FormData(form))
+ if(form.id==='appleForm')return health19.preview(f,form)
  if(form.id==='watchForm')return agent18.configure(f)
  if(form.id==='verify18')return move18.verify(f,form)
  if(form.id==='view18'){
@@ -312,6 +313,7 @@ main.onclick=e=>{
  run(async()=>{
  if(a.startsWith('home17:'))return general17.action(a.slice(7))
  if(a==='1'&&Array.isArray(data.home17)&&!general17.enabled(kind))kind=data.home17.find(i=>[0,1,2,3].includes(i))??0
+ if(a.startsWith('apple:'))return health19.action(a)
  if(a.startsWith('watch:'))return agent18.action(a.slice(6))
  if(a.startsWith('transfer:'))return move18.action(a.slice(9))
  if(a.startsWith('route:'))return studio16.action(a.slice(6))
@@ -1334,4 +1336,124 @@ const agent18={
 }
 setInterval(()=>agent18.tick(),60000)
 for(const event of ['online','pageshow','visibilitychange'])window.addEventListener(event,()=>setTimeout(()=>agent18.tick(),1800))
+const health19=(()=>{
+ const metrics={步数:['步',250000],活动能量:['千卡',30000],锻炼:['分钟',1440],静息心率:['次/分',300],平均心率:['次/分',300],步行跑步距离:['公里',500],睡眠时长:['分钟',1440]}
+ const stages=['深度','核心','快速眼动','未分期','清醒']
+ function day(d){
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d||d>date()||d<'1900-01-01')throw Error('日期需为有效的年-月-日，不能晚于今天')
+  return d
+ }
+ function time(s){
+  day(s.slice(0,10))
+  if(!/^\d{4}-\d\d-\d\d[T ]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?$/.test(s))throw Error('睡眠时间请用 yyyy-MM-dd HH:mm:ss 或 ISO 8601')
+  const t=Date.parse(s.replace(' ','T'))
+  if(!Number.isFinite(t))throw Error('时间解析失败')
+  return t
+ }
+ function parse(raw,d){
+  if(!raw.trim()||raw.length>150000)throw Error('请粘贴快捷指令摘要，每次最多 15 万字符')
+  const out={},spans=[],lines=raw.trim().split(/\r?\n/)
+  if(lines.length>1500)throw Error('请分批导入，每次最多 1500 行')
+  for(const [i,line] of lines.entries()){
+   if(!line.trim())continue
+   try{
+    const [k,...a]=line.split(/[|｜\t]/).map(x=>x.trim())
+    if(k==='睡眠'&&a.length===3){
+     const l=time(a[0]),r=time(a[1]),v=a[2].toLowerCase().replace(/\s/g,'')
+     if(r<=l||r-l>86400000)throw Error('请检查睡眠起止时间')
+     if(['卧床','在床上','在床','inbed','0'].includes(v))continue
+     const j=[['深度','深度睡眠','asleepdeep','deep','4'],['核心','核心睡眠','asleepcore','core','3'],['快速眼动','快速眼动睡眠','rem','asleeprem','5'],['睡眠','睡着','睡眠中','已睡着','已入睡','入睡','asleep','asleepunspecified','1'],['清醒','醒着','清醒时间','awake','2']].findIndex(x=>x.includes(v))
+     if(j<0)throw Error('请检查睡眠阶段名称')
+     spans.push({l,r,j,end:a[1].slice(0,10)})
+     continue
+    }
+    if(!Object.hasOwn(metrics,k)||![1,2].includes(a.length))throw Error('请按设置说明检查指标名称和分隔符')
+    const row=out[day(a.length===2?a[0]:d)]??={},v=a.at(-1).replace(/(?<=\d),(?=\d{3}(?:,|$|\s))/g,'').trim()
+    const num=v.match(/^(\d+(?:\.\d+)?)\s*(.*)$/)
+    if(!num||+num[1]>metrics[k][1]||num[2]&&![metrics[k][0],...({活动能量:['kcal','大卡'],锻炼:['min'],睡眠时长:['min'],静息心率:['bpm','次/分钟'],平均心率:['bpm','次/分钟'],步行跑步距离:['km']}[k]||[])].includes(num[2]))throw Error('请检查数值，单位应为'+metrics[k][0])
+    if(k in row)throw Error('同一天每项只填一次，请先在快捷指令中汇总')
+    row[k]=+num[1]
+   }catch(e){throw Error('第 '+(i+1)+' 行 · '+e.message)}
+  }
+  const groups=[]
+  for(const s of spans.sort((a,b)=>a.l-b.l)){
+   let g=groups.at(-1)
+   if(!g||s.l-g.r>3*3600000){g={r:s.r,end:s.end,list:[]};groups.push(g)}
+   if(s.r>=g.r){g.r=s.r;g.end=s.end}
+   g.list.push(s)
+  }
+  for(const g of groups){
+   const row=out[g.end]??={},tot=row.阶段??=[0,0,0,0,0]
+   const t=[...new Set(g.list.flatMap(x=>[x.l,x.r]))].sort((a,b)=>a-b)
+   for(let i=1;i<t.length;i++){
+    const active=new Set(g.list.filter(x=>x.l<t[i]&&x.r>t[i-1]).map(x=>x.j))
+    if(active.size>1)active.delete(3)
+    if(active.size>1)throw Error('睡眠阶段冲突，请在快捷指令中只选一个数据来源')
+    if(active.size)tot[[...active][0]]+=t[i]-t[i-1]
+   }
+  }
+  for(const row of Object.values(out))if(row.阶段){
+   if('睡眠时长'in row)throw Error('同一天请选择睡眠分段或总时长之一')
+   row.睡眠时长=Math.round(row.阶段.slice(0,4).reduce((a,b)=>a+b)/60000)
+   row.阶段=row.阶段.map(x=>Math.round(x/60000))
+   if(row.睡眠时长>1440)throw Error('睡眠超过一天，请检查日期')
+  }
+  if(!Object.keys(out).length)throw Error('没有可导入的摘要。卧床时间不计入睡眠。')
+  return out
+ }
+ function card(d,row){
+  return '<section>'+(d?'<label class="check"><input type="checkbox" name="include19" checked value="'+esc(d)+'">保存 '+esc(d)+'</label>':'')+(row.睡眠时长!=null?'<h3>睡眠 '+Math.floor(Math.round(row.睡眠时长)/60)+' 小时 '+Math.round(row.睡眠时长)%60+' 分钟</h3>':'')+
+   (Array.isArray(row.阶段)?'<p>'+stages.map((x,i)=>+row.阶段[i]?x+' '+Number(row.阶段[i])+' 分':'').filter(Boolean).join(' · ')+'</p>':'')+
+   '<p>'+Object.keys(metrics).filter(k=>k!=='睡眠时长'&&row[k]!=null).map(k=>k+' '+Number(row[k])+' '+metrics[k][0]).join('　')+'</p></section>'
+ }
+ function panel(){
+  return '<details id="health19"><summary>苹果健康 · 快捷指令导入</summary><p>在 iPhone 上运行快捷指令，再粘贴结果。每次更新都需要导入。仅在本机处理，随加密备份保存，不自动发给 AI。</p>'+
+   '<details><summary>首次设置 · 从睡眠开始</summary><p>1　打开 iPhone「快捷指令」，点＋，添加「查找健康样本」。类型选睡眠分析，开始日期选过去 2 天，按开始日期从早到晚排序，尽量只选 Apple Watch 来源。运行时允许快捷指令读取睡眠。</p>'+
+   '<p>2　添加「重复每一项」。在循环内放「文本」，按下面格式输入。方括号部分要插入「重复项目」变量，点变量分别选开始日期、结束日期和值。两个日期都用自定格式 yyyy-MM-dd HH:mm:ss。</p><p>睡眠|[开始日期]|[结束日期]|[值]</p>'+
+   '<p>3　循环结束后用「合并文本」把重复结果按新行合并，再「拷贝至剪贴板」。建议启用仅本机。运行后回这里粘贴，核对完整的一晚再保存。</p><small>按最后一段结束日归档，间隔超过 3 小时分开统计。清醒和卧床不算睡眠。阶段可用核心、深度、快速眼动、清醒。</small></details>'+
+   '<details><summary>添加运动和心率</summary><p>另建快捷指令，查找今天的健康样本，每个指标单独查找并授权。选一个来源，提取「值」，用「计算统计数据」求和，心率取平均值。按下方格式用「文本」组合，最后拷贝至剪贴板。只保留需要的行，方括号替换成对应数值变量。</p>'+
+   '<p>步数|[步数总和]<br>活动能量|[千卡总和]<br>锻炼|[锻炼分钟总和]<br>步行跑步距离|[公里总和]<br>静息心率|[每分钟次数]<br>平均心率|[每分钟次数]<br>睡眠时长|[睡眠分钟数]</p><small>也可手填。多天用 步数|2026-01-02|6800 这样的格式，每行一项。来源和时段不同，数值可能与健康 App 有差异。</small></details>'+
+   '<form id="appleForm"><label>未注明日期的指标归入<input type="date" name="day19" value="'+date()+'" max="'+date()+'" required></label><label>快捷指令结果<textarea name="raw19" rows="5" autocomplete="off" maxlength="150000" placeholder="步数|6800&#10;锻炼|32" required></textarea></label>'+submit('预览健康摘要')+'<div id="preview19" aria-live="polite"></div></form></details>'
+ }
+ function archive(){
+  const dates=Object.keys(data.health19||{}).sort().reverse()
+  if(!dates.length)return ''
+  return '<details id="archive19"><summary>苹果健康 · '+dates.length+' 天</summary><small>与手填记录分开，不重复计入消耗。</small>'+dates.map(d=>'<details><summary>'+esc(d)+'</summary>'+card('',data.health19[d])+btn('apple:delete:'+esc(d),'删除这天的健康摘要')+'</details>').join('')+'</details>'
+ }
+ function preview(f,form){
+  const el=form.querySelector('#preview19')
+  form.oninput=e=>{if(e.target.name!=='include19')el.replaceChildren()}
+  try{
+   const days=parse(f.raw19,f.day19)
+   el.innerHTML='<p>取消勾选可跳过不完整的日期。同日同项会替换，睡眠整天替换，其他指标保留。</p>'+Object.entries(days).sort(([a],[b])=>b.localeCompare(a)).map(([d,r])=>(data.health19?.[d]?'<small>当天已有摘要</small>':'')+card(d,r)).join('')+btn('apple:save','确认保存到档案')
+  }catch(e){el.textContent=e.message}
+  el.scrollIntoView({block:'nearest'})
+ }
+ async function action(a){
+  const days={...data.health19}
+  let focus
+  if(a==='apple:save'){
+   const f=new FormData(document.getElementById('appleForm'))
+   const batch=parse(f.get('raw19'),f.get('day19'))
+   const selected=f.getAll('include19')
+   if(!selected.length){alert('请至少勾选一天');return}
+   focus=selected.sort().at(-1)
+   for(const [d,row] of Object.entries(batch)){
+    if(!selected.includes(d))continue
+    const updated={...days[d]}
+    if('睡眠时长'in row)delete updated.阶段
+    days[d]={...updated,...row}
+   }
+  }else{
+   const d=day(a.slice(13))
+   if(!confirm('删除 '+d+' 的苹果健康摘要？手填记录和手机健康 App 不受影响。'))return
+   delete days[d]
+  }
+  await save({...data,health19:days})
+  draw(3)
+  const list=document.getElementById('archive19')
+  if(list){list.open=true;const target=[...list.querySelectorAll('details')].find(e=>e.firstChild.textContent===focus);if(target)target.open=true;(target||list).scrollIntoView({block:'start'})}
+ }
+ return {panel,archive,action,preview,parse}
+})()
 init().catch(fail)
