@@ -40,19 +40,25 @@ const fit={
  volume(r){return this.sets(r).reduce((a,s)=>a+s.kg*s.reps,0)},
  sum(rows,k){return Math.round(rows.reduce((a,r)=>a+(Number(r[k])||0),0)*10)/10},
  has(r,k){return r[k]!==''&&r[k]!=null&&Number.isFinite(+r[k])},
+ deviceKcal(r){return r.activeKcal!=null&&String(r.activeKcal).trim()!==''&&+r.activeKcal>=0&&+r.activeKcal<=30000},
  calc(d){
   const rows=data.rows.filter(r=>r.date===d),meals=rows.filter(r=>r.kind===0),work=rows.filter(r=>r.kind===1)
   const result={meals,work,kcal:this.sum(meals,'kcal'),volume:work.reduce((v,r)=>v+this.volume(r),0),minutes:this.sum(work,'minutes')}
   result.complete=!!data.closedDays?.[d]&&meals.length>0&&meals.every(r=>this.has(r,'kcal'))
   const s=data.energy
-  if(!s)return result
+  const h=data.health19?.[d],use=h?.fullDay===true&&Number.isFinite(h.活动能量)&&h.活动能量>=0
+  const resting=use&&!h.staleRest&&Number.isFinite(h.静息能量)&&h.静息能量>0
+  const paired=resting?Math.round(h.静息能量+h.活动能量):0
+  const device=paired?{...result,tdee:paired,source:'全天健康摘要',exercise:h.活动能量,rest:h.静息能量,gap:paired-result.kcal}:result
+  if(!s)return device
   const age=+d.slice(0,4)-String(s.birth).slice(0,4)-Number(d.slice(5)<String(s.birth).slice(5))
   const weight=Number(data.rows.filter(r=>r.kind===2&&r.date<=d&&+r.weight>0).reverse().sort((a,b)=>b.date.localeCompare(a.date))[0]?.weight||s.w)
   const bmr=10*weight+6.25*data.height-5*age+(s.sex==='男'?5:-161)
-  if(!(age>=18&&age<=110&&bmr>0&&data.height>=100&&weight>=25))return result
+  if(!(age>=18&&age<=110&&bmr>0&&data.height>=100&&weight>=25))return device
   const base=bmr*Number(String(s.activity).split('×')[1])
-  const exercise=work.reduce((n,r)=>n+Math.max(0,(Number(r.met??this.metFor(r.title))||1)-1)*3.5*weight/200*(+r.minutes||0),0)
-  const tdee=Math.round(base+exercise),target=tdee+Number(s.delta)
+  const exercise=work.reduce((n,r)=>this.deviceKcal(r)?n+Number(r.activeKcal):n+Math.max(0,(Number(r.met??this.metFor(r.title))||1)-1)*3.5*weight/200*(+r.minutes||0),0)
+  const tdee=use?(paired||Math.round(bmr+h.活动能量)):Math.round(base+exercise),target=tdee+Number(s.delta)
+  if(use)return {...result,bmr:Math.round(bmr),tdee,target:Number.isFinite(target)&&target>0?target:null,source:paired?'全天健康摘要':'活动能量 + 估算基础代谢',exercise:h.活动能量,rest:paired?h.静息能量:null,gap:tdee-result.kcal}
   if(!Number.isFinite(target)||target<=0)return result
   return {...result,bmr:Math.round(bmr),exercise:Math.round(exercise),tdee,target,gap:tdee-result.kcal}
  },
@@ -63,9 +69,11 @@ const fit={
    return '<div class="fit-meter"><span>'+label+'</span><span>'+(v.meals.some(r=>this.has(r,k))?val:'—')+' / '+Math.round(target)+(incomplete?' · 未全':'')+'</span></div><progress aria-label="'+label+'" max="'+target+'" value="'+val+'"></progress>'
   }
   return '<section id="dailyBalance"><header><b>每日结算</b><input aria-label="结算日期" type="date" id="balanceDate" max="'+date()+'" value="'+esc(d)+'"></header>'+
-   (v.tdee?'<div class="fit-stats"><div>基础代谢<b>'+v.bmr+'</b></div><div>总消耗<b>'+v.tdee+'</b></div><div>'+(v.complete&&v.gap<0?'盈余':'热量缺口')+'<b>'+(v.complete?Math.abs(v.gap):'待确认')+'</b></div></div>'+
-   '<small>kcal · 总消耗含运动增量 '+v.exercise+'。按当前画像回算，均为估计。'+(v.work.some(r=>!Number(r.met??this.metFor(r.title)))?'未填强度的活动未计入消耗。':'')+'</small>'+
-   line('热量 kcal','kcal',v.target)+['protein','carbs','fat'].map((k,i)=>line(['蛋白质 g','碳水 g','脂肪 g'][i],k,v.target*data.energy[k]/100/[4,4,9][i])).join(''):
+   (data.health19?.[d]?.活动能量!=null&&!v.source?'<small>活动能量 '+Number(data.health19[d].活动能量)+' 千卡仅作展示。可在档案的苹果健康中确认全天数据。</small>':'')+
+   (v.tdee?'<div class="fit-stats"><div>'+(v.rest?'静息能量':'基础代谢')+'<b>'+(v.rest??v.bmr)+'</b></div><div>总消耗<b>'+v.tdee+'</b></div><div>'+(v.complete&&v.gap<0?'盈余':'热量缺口')+'<b>'+(v.complete?Math.abs(v.gap):'待确认')+'</b></div></div>'+
+   (v.source?'<small>kcal · '+v.source+'，活动能量 '+v.exercise+'。已排除活动系数和单次运动，结果为估计。</small>':
+   '<small>kcal · '+(v.work.some(r=>this.deviceKcal(r))?'含设备单次记录 · ':'哲神估算 · ')+'总消耗含运动增量 '+v.exercise+'。按当前画像回算，均为估计。'+(v.work.some(r=>!this.deviceKcal(r)&&!Number(r.met??this.metFor(r.title)))?'未填强度的活动未计入消耗。':'')+'</small>')+
+   (v.target?line('热量 kcal','kcal',v.target)+['protein','carbs','fat'].map((k,i)=>line(['蛋白质 g','碳水 g','脂肪 g'][i],k,v.target*data.energy[k]/100/[4,4,9][i])).join(''):'<p>设置代谢目标后可查看营养目标。</p>'+btn('fit:settings','设置代谢目标')):
    '<p>完善成人身高、体重和出生日期后自动估算基础代谢、每日总消耗和营养目标。</p>'+btn('fit:settings','设置代谢目标'))+
    '<p>'+[...new Set(['早餐','午餐','晚餐','加餐','未分类',...v.meals.map(m=>m.slot||'未分类')])].map(s=>{
     const a=v.meals.filter(m=>(m.slot||'未分类')===s),known=a.filter(m=>this.has(m,'kcal'))
@@ -89,7 +97,7 @@ const fit={
  },
  training(){
   return '<details id="library"><summary>动作库 · 选择动作</summary>'+Object.entries(this.moves).map(([name,tip],i)=>'<div class="fit-move">'+btn('fit:move:'+i,name)+'<small>'+tip+'</small></div>').join('')+'</details>'+
-  general17.custom('title','活动名称','',general17.suggestions(1,'title',[]))+'<div class="grid">'+field('minutes','时长（分钟）','number','','min=1 max=1440 required')+field('met','强度 MET（选填）','number','','min="1" max="25" step="any"')+'</div><small>可直接记录任意活动。未知强度留空，结算不计入该项的额外消耗。</small>'+
+  general17.custom('title','活动名称','',general17.suggestions(1,'title',[]))+'<div class="grid">'+field('minutes','时长（分钟）','number','','min=1 max=1440 required')+field('met','强度 MET（选填）','number','','min="1" max="25" step="any"')+'</div>'+field('activeKcal','本次动态卡路里（千卡，选填）','number','','min="0" max="30000" step="any"')+'<small>可填手表记录的本次活动能量，请勿填总卡路里。留空按强度和时长估算，强度未知则跳过。已采用全天活动能量时不重复累加。</small>'+
   '<details id="lifting"><summary>逐组记录与渐进超负荷</summary>'+field('gear','器械与重量口径','text','','placeholder="如：哑铃双手合计" maxlength="60"')+
   this.n('repGoal','每组目标次数',10,1,100,1)+'<div id="setRows"></div>'+btn('fit:plus','＋ 添加一组')+check('pain','有疼痛或不适')+'<div id="progression" aria-live="polite"></div></details>'
  },
