@@ -26,14 +26,18 @@ async function save(d,k=key,s=box?.slice(0,16)||random(16)){
  const bytes=new Uint8Array(28+cipher.byteLength);bytes.set(s);bytes.set(iv,16);bytes.set(new Uint8Array(cipher),28)
  return storeVault(bytes,k,d)
 }
-async function storeVault(bytes,k,d){
+async function storeVault(bytes,k,d,replace=false){
+ let previous
  const rev=crypto.randomUUID()
  await new Promise((ok,no)=>{
   const tx=db.transaction('vault','readwrite'),v=tx.objectStore('vault'),r=v.get('current')
-  r.onsuccess=()=>{if(r.result?.rev!==stamp){tx.abort();return}v.put({rev,bytes},'current')}
+  r.onsuccess=()=>{if(r.result?.rev!==stamp){tx.abort();return}if(replace&&r.result?.bytes&&!local26.broken){
+   previous={at:Date.now(),rev:stamp,bytes:r.result.bytes};v.put(previous,'point26')
+  }
+  v.put({rev,bytes},'current');v.put(local26.version,'version26')}
   tx.oncomplete=ok;tx.onabort=()=>no(Error('保存失败。请检查空间或重新打开最新档案。'))
  })
- stamp=rev;box=bytes;data=d;key=k;move18.sync()
+ local26.saved(previous);stamp=rev;box=bytes;data=d;key=k;move18.sync()
 }
 function fail(e){err.textContent=e.name==='OperationError'?'密码不正确或备份损坏':e.message}
 async function init(){
@@ -41,13 +45,11 @@ async function init(){
  const req=indexedDB.open('zhe13',1)
  req.onupgradeneeded=()=>req.result.createObjectStore('vault')
  db=await new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)})
- const r=db.transaction('vault').objectStore('vault').get('current')
- r.onsuccess=()=>{box=r.result?.bytes;stamp=r.result?.rev;login()}
- r.onerror=()=>fail(r.error)
+ await local26.load()
  const status=msg=>{const t=document.querySelector('#ready');if(t)t.textContent=msg}
  if(!navigator.serviceWorker){status('当前浏览器不支持离线安装，请使用 Safari');return}
  try{
-  await navigator.serviceWorker.register('./sw.js', {scope:'./'})
+  local26.watch(await navigator.serviceWorker.register('./sw.js', {scope:'./',updateViaCache:'none'}))
   await navigator.serviceWorker.ready
   if(!navigator.serviceWorker.controller)await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))
   offline=true;status('离线资源已就绪')
@@ -66,12 +68,12 @@ function login(){
  applyAppearance()
  threadIndex=-1
  const ios=/iPhone|iPad/.test(navigator.userAgent)
- if(ios&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches&&!box){
-  main.innerHTML='<small>神也怕哲神　·　iPhone</small><article>'+mascot('wave')+'<h1>添加到主屏幕</h1><p>先安装，再导入或新建档案</p></article><section><h2>在 Safari 中操作</h2><p>1　点分享，选择「添加到主屏幕」。</p><p>2　打开「作为网页 App 打开」，点添加。</p><p>3　从主屏幕打开「哲神」，等到离线资源就绪。</p></section><p>请从主屏幕打开后创建档案或恢复备份。主屏幕和 Safari 的数据可能互相独立。</p><small id="ready">准备离线资源中…</small>'
+ if(ios&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches&&!box&&!local26.broken&&!document.getElementById("recover26")&&!local26.recovery()){
+  main.innerHTML='<small>神也怕哲神　·　iPhone</small><article>'+mascot('wave')+'<h1>添加到主屏幕</h1><p>已有桌面图标？请从原图标打开，不要删除重装。首次使用再按下方步骤添加。</p></article><section><h2>在 Safari 中操作</h2><p>1　点分享，选择「添加到主屏幕」。</p><p>2　打开「作为网页 App 打开」，点添加。</p><p>3　从主屏幕打开「哲神」，等到离线资源就绪。</p></section><p>请从主屏幕打开后创建档案或恢复备份。主屏幕和 Safari 的数据可能互相独立。</p><small id="ready">准备离线资源中…</small>'
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.13</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':restore())+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.14</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -222,7 +224,7 @@ function draw(p=page){
  if(p===4){
   h+=fit.settings()+settingsPanel()+assistantPanel()+'<details id="home17"><summary>首页偏好</summary>'+general17.prefs()+'</details>'+move18.settings()+agent18.controls()+(data.guide25?.watch===false?'':health19.panel())
  link=URL.createObjectURL(new Blob([box],{type:'application/octet-stream'}))
- h+='<section><form autocomplete="off" id="profile">'+profileSummary()+btn('guide:setup','使用引导与 Apple Watch 设置')+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（选填）','number',goal,'min=1 max=7 placeholder="不设置"')+submit('保存个人设置')+'</form></section>'+move18.backup()+restore()+'<small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
+ h+='<section><form autocomplete="off" id="profile">'+profileSummary()+btn('guide:setup','使用引导与 Apple Watch 设置')+field('name','昵称','text',data.name)+num('height','身高（cm）',260,data.height,1)+field('goal','近七天运动目标（选填）','number',goal,'min=1 max=7 placeholder="不设置"')+submit('保存个人设置')+'</form></section>'+local26.panel()+move18.backup()+restore()+'<small id="ready">'+(offline?'离线资源已就绪':'尚未确认离线资源')+'</small>'
  }
  main.innerHTML=h+'<nav>'+tabs.map((t,i)=>btn(i,t)).join('')+'</nav>'
  if(p===1)fit.hydrate()
@@ -265,7 +267,7 @@ async function submitForm(form){
  if(form.id==='planForm')return fit.makePlan(f)
  if(form.id==='memory'||form.id==='provider'||form.id==='chooseModel'||form.id==='question'||form.id==='extras')return companionSubmit(form,f)
  if(form.id==='entry'){
- const fresh=!box; if(box)[key,data]=await unlock(box,f.pw)
+ const fresh=!box; if(box){const [k,d]=await unlock(box,f.pw);await local26.checked(k,d);key=k;data=d}
  else{
  if(f.pw!==f.again)throw Error('两次输入不一致')
  const salt=random(16);await save({v:13,rows:[]},await derive(f.pw,salt),salt)
@@ -274,7 +276,12 @@ async function submitForm(form){
  navigator.storage?.persist?.().catch(()=>{})
  draw(0);if(fresh)guide25.setup(true);return
  }
- if(form.id==='restore'){
+ if(form.id==='point26'){
+ const p=await local26.read('point26')
+ if(!p?.bytes)throw Error('快照不可用，请检查加密备份。')
+ f.file=new File([p.bytes],'snapshot.z13')
+ }
+ if(form.id==='restore'||form.id==='point26'){
  if(!f.file.size||/\.(zhe|json)$/i.test(f.file.name))throw Error('请选择 .z13 文件。电脑版请用「导出手机加密包」。')
  err.textContent='正在本机解密核对…'
  const bytes=new Uint8Array(await f.file.arrayBuffer()),[k,d]=await unlock(bytes,f.pw)
@@ -283,7 +290,7 @@ async function submitForm(form){
  err.textContent=''
  const summary=move18.summary(d)+'\n自动分析将在恢复后暂停，需重新授权。'
  if(!confirm(summary+'\n导入后用这个包的密码解锁。'+(box?'\n注意：将替换本机档案，不合并。请先备份，确认继续？':'\n确认导入？')))return
- await storeVault(bytes,k,d);agent18.revoke();period=[7,14,30].includes(d.period18)?d.period18:14
+ await storeVault(bytes,k,d,true);agent18.revoke();period=[7,14,30].includes(d.period18)?d.period18:14
  navigator.storage?.persist?.().catch(()=>{})
  fit.reset();threadIndex=-1
  return draw(0)
@@ -321,6 +328,7 @@ main.onclick=e=>{
  run(async()=>{
  if(a.startsWith('home17:'))return general17.action(a.slice(7))
  if(a==='1'&&Array.isArray(data.home17)&&!general17.enabled(kind))kind=data.home17.find(i=>[0,1,2,3].includes(i))??0
+ if(a.startsWith('local:'))return local26.action(a.slice(6))
  if(a.startsWith('guide:'))return guide25.open(a.slice(6))
  if(a.startsWith('apple:'))return health19.action(a)
  if(a.startsWith('watch:'))return agent18.action(a.slice(6))
@@ -1894,5 +1902,105 @@ function normalizeSleep25(r){
  }
  r.qualityScale=100
 }
+
+const local26=(()=>{
+ const version='1.14'
+ let point=null,reg,notice='',broken=false
+ const read=name=>new Promise((ok,no)=>{
+  const r=db.transaction('vault').objectStore('vault').get(name)
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)
+ })
+ const meta=p=>p&&({at:p.at,rev:p.rev})
+ async function load(){
+  const [v,p]=await Promise.all([read('current'),read('point26')])
+  stamp=v?.rev;box=v?.bytes;point=meta(p)
+  broken=v!==undefined&&(!(box instanceof Uint8Array)||box.length<44||!stamp)
+  if(broken)box=null
+  login()
+ }
+ function write(action){
+  return new Promise((ok,no)=>{
+   const tx=db.transaction('vault','readwrite'),v=tx.objectStore('vault'),r=v.get('current')
+   r.onsuccess=()=>{if(r.result?.rev!==stamp){tx.abort();return}action(v,r.result)}
+   tx.oncomplete=ok
+   tx.onabort=()=>no(Error('无法更新恢复点，请检查可用空间或重新打开应用。当前档案未改动。'))
+  })
+ }
+ async function snapshot(){
+  const at=Date.now()
+  await write((v,current)=>{
+   if(!current?.bytes)throw Error('没有可保存的档案')
+   v.put({at,rev:stamp,bytes:current.bytes},'point26')
+   v.put(version,'version26')
+  })
+  point={at,rev:stamp}
+ }
+ async function checked(k,d){
+  await move18.check(k,d)
+  if(await read('version26')!==version){
+   try{await snapshot();notice='已保留升级前的加密档案。'}
+   catch(e){notice=e.message;alert(notice+' 请先导出完整加密备份。')}
+  }
+ }
+ function saved(previous){
+  broken=false
+  if(previous)point=meta(previous)
+ }
+ function recovery(){
+  if(!point)return ''
+  return '<details id="recover26"><summary>恢复本机快照</summary><p>'+esc(new Date(point.at).toLocaleString())+' · 核对后才会替换当前档案。</p><form id="point26">'+field('pw','快照的档案密码','password','','required minlength="10"')+submit('解密并核对')+'</form></details>'
+ }
+ function missing(){
+  return '<section><b>'+(broken?'当前档案异常，已暂停新建':'这个入口未找到本机档案')+'</b><p>用过哲神？请从原桌面图标打开，或恢复本机快照、导入 .z13 备份。无需删除应用。</p></section>'
+ }
+ function panel(){
+  return '<details id="local26"><summary>版本与本地保护 · V'+version+'</summary><p id="state26" role="status">'+esc(notice)+'</p>'+btn('local:check','检查更新')+
+   '<div id="choices26" '+(reg?.waiting?'':'hidden')+'>'+btn('local:apply','保存快照并更新')+btn('local:later','稍后再说')+'</div><small>稍后再说会保留当前页面。关闭所有窗口后，浏览器可能自动启用新版。</small><p>'+
+   (point?'最近快照 · '+esc(new Date(point.at).toLocaleString()):'暂无本机快照')+'</p>'+btn('local:save','保存当前加密快照')+
+   '<small>本机保留一个恢复点。升级、手动保存或替换档案时会更新。清除网站数据可能同时删除快照，请另存完整加密备份。</small>'+recovery()+'</details>'
+ }
+ function status(msg,available=false){
+  notice=msg
+  const e=document.getElementById('state26')
+  if(e)e.textContent=msg
+  const c=document.getElementById('choices26')
+  if(c)c.hidden=!available
+ }
+ function watch(r){
+  reg=r
+  const pending=()=>{if(r.waiting)status('新版已就绪，可选择何时更新。',true)}
+  const installing=()=>r.installing?.addEventListener('statechange',()=>setTimeout(pending,0))
+  r.addEventListener('updatefound',installing);installing();pending()
+ }
+ async function action(a){
+  if(a==='later')return status('已暂缓。下次可重新检查更新。')
+  if(a==='save'){
+   if(point&&!confirm('将用当前档案替换之前的本机快照，继续吗？'))return
+   await snapshot();notice='快照已保存。';draw(4);return pages21.show(document.getElementById('local26'))
+  }
+  if(!reg)return status('暂时无法检查，请联网后重新打开。')
+  if(a==='check'){
+   status('正在检查…')
+   try{if(!reg.waiting)await reg.update()}catch{return status('检查失败，请检查网络后重试。')}
+   if(reg.waiting)return status('新版已就绪。',true)
+   if(!reg.installing)return status('当前未发现待安装的更新。')
+   status('正在准备离线资源…')
+   const w=reg.installing
+   w.addEventListener('statechange',()=>{if(w.state==='redundant')status('更新未完成，已保留当前版本。')})
+   return
+  }
+  if(!reg.waiting)return status('请重新检查更新。')
+  if(!confirm('将保存当前档案快照并重新打开应用。未保存的输入会丢失，请先关闭其他哲神窗口。继续吗？'))return
+  await snapshot()
+  if(!reg.waiting)return location.reload()
+  await new Promise(ok=>{
+   const done=()=>{clearTimeout(timer);location.reload();ok()}
+   const timer=setTimeout(()=>{navigator.serviceWorker.removeEventListener('controllerchange',done);status('尚未启用新版，请关闭应用后重新打开。');ok()},12000)
+   navigator.serviceWorker.addEventListener('controllerchange',done,{once:true})
+   reg.waiting.postMessage('activate26')
+  })
+ }
+ return {load,panel,missing,recovery,checked,saved,watch,action,read,version,get broken(){return broken}}
+})()
 
 init().catch(fail)
