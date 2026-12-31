@@ -182,6 +182,7 @@ Object.assign(fit,{
   if(!form)return
   const r=this.edit!=null?data.rows[this.edit]:null,t=this.jobs().find(t=>t.id===this.task)
   if(r){
+   if(kind===1&&r.sets?.length&&!r.minutes&&form.elements.minutes){form.elements.minutes.required=false;form.elements.minutes.placeholder='原训练组未记录时长'}
    main.querySelector('h1').textContent='编辑'+kinds[kind]
    form.querySelector('.go').textContent='保存修改'
    if(form.elements.pic&&recordImages(r).length){

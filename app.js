@@ -19,12 +19,17 @@ async function unlock(bytes,p){
   if(!r||![0,1,2,3].includes(r.kind)||typeof r.date!=='string'||(r.pictures!=null&&!Array.isArray(r.pictures)))throw Error('记录格式不正确，未导入')
   if((r.photo!=null&&!isPicture(r.photo))||r.pictures?.some(x=>!isPicture(x?.src)))throw Error('照片格式不正确，未导入')
  }
- d.rows.forEach(normalizeSleep25);return [k,d]
+ return [k,d,compat27.upgrade(d)]
 }
-async function save(d,k=key,s=box?.slice(0,16)||random(16)){
+async function save(d,k=key,s=box?.slice(0,16)||random(16),protect=false){
+ d={...d,schemaVersion:compat27.version}
  const iv=random(12),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(d)))
  const bytes=new Uint8Array(28+cipher.byteLength);bytes.set(s);bytes.set(iv,16);bytes.set(new Uint8Array(cipher),28)
- return storeVault(bytes,k,d)
+ if(protect){
+  const check=await crypto.subtle.decrypt({name:'AES-GCM',iv},k,bytes.slice(28))
+  if(new TextDecoder().decode(check)!==JSON.stringify(d))throw Error('迁移写入校验失败，原档案未改动。')
+ }
+ return storeVault(bytes,k,d,protect)
 }
 async function storeVault(bytes,k,d,replace=false){
  let previous
@@ -73,7 +78,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.14</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.15</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -267,7 +272,11 @@ async function submitForm(form){
  if(form.id==='planForm')return fit.makePlan(f)
  if(form.id==='memory'||form.id==='provider'||form.id==='chooseModel'||form.id==='question'||form.id==='extras')return companionSubmit(form,f)
  if(form.id==='entry'){
- const fresh=!box; if(box){const [k,d]=await unlock(box,f.pw);await local26.checked(k,d);key=k;data=d}
+ const fresh=!box; if(box){const [k,d,migrate]=await unlock(box,f.pw)
+ if(migrate){
+  await move18.check(k,d)
+  await save(d,k,box.slice(0,16),true)
+ }else{await local26.checked(k,d);key=k;data=d}}
  else{
  if(f.pw!==f.again)throw Error('两次输入不一致')
  const salt=random(16);await save({v:13,rows:[]},await derive(f.pw,salt),salt)
@@ -288,9 +297,10 @@ async function submitForm(form){
  await move18.check(k,d)
 
  err.textContent=''
- const summary=move18.summary(d)+'\n自动分析将在恢复后暂停，需重新授权。'
+ const summary=compat27.report(d)+move18.summary(d)+'\n自动分析将在恢复后暂停，需重新授权。'
  if(!confirm(summary+'\n导入后用这个包的密码解锁。'+(box?'\n注意：将替换本机档案，不合并。请先备份，确认继续？':'\n确认导入？')))return
- await storeVault(bytes,k,d,true);agent18.revoke();period=[7,14,30].includes(d.period18)?d.period18:14
+ if(d.source==='desktop12'){delete d.source;delete d.transferVersion;delete d.skipped}
+ await save(d,k,bytes.slice(0,16),true);agent18.revoke();period=[7,14,30].includes(d.period18)?d.period18:14
  navigator.storage?.persist?.().catch(()=>{})
  fit.reset();threadIndex=-1
  return draw(0)
@@ -474,9 +484,9 @@ async function companionSubmit(form,f){
    if(!signatures.has(sig)){threads.push(t);signatures.add(sig)}
   }
   const replace=!!(f.replace&&d.ai)
-  if(!confirm('包内有 '+extrasSummary(d)+'。\n新增 '+(threads.length-(data.threads?.length||0))+' 段对话、'+(preferences.length-(data.preferences?.length||0))+' 条记忆。'+(replace?'将替换本机模型服务。':'保留本机模型服务。')+'追加 '+added+' 条记录，密码不变。新增饮食日期需重新确认完整性。'))return
+  if(!confirm(compat27.report(d)+'包内有 '+extrasSummary(d)+'。\n新增 '+(threads.length-(data.threads?.length||0))+' 段对话、'+(preferences.length-(data.preferences?.length||0))+' 条记忆。'+(replace?'将替换本机模型服务。':'保留本机模型服务。')+'追加 '+added+' 条记录，密码不变。新增饮食日期需重新确认完整性。'))return
   if(replace)for(const p of d.ai.providers)if(p.secret)p.secret=await sealToken(p,await openToken(p,other),key)
-  await save({...data,...extra,threads,preferences,ai:replace?d.ai:data.ai,appearance:data.appearance||d.appearance});if(replace)agent18.revoke()
+  await save({...data,...extra,threads,preferences,ai:replace?d.ai:data.ai,appearance:data.appearance||d.appearance},key,box.slice(0,16),true);if(replace)agent18.revoke()
   threadIndex=-1;draw(4);err.textContent='补充导入完成，新增 '+added+' 条健康记录。';return
  }
  if(form.id==='memory'){
@@ -1162,12 +1172,18 @@ const move18={
  async merge(d){
   if(d.source!=='desktop12')throw Error('这里仅补充电脑版 .z13，手机换机请使用完整恢复。')
   const counts=new Map(),rows=data.rows.slice(),closedDays={...data.closedDays}
-  const sign=r=>JSON.stringify(Object.entries(r).filter(([k])=>k!=='origin18').sort(([a],[b])=>a.localeCompare(b)))
-  for(const r of rows){const s=r.origin18||sign(r);counts.set(s,(counts.get(s)||0)+1)}
+  const sign=r=>JSON.stringify(Object.entries(r).filter(([k])=>k!=='origin18').map(([k,v])=>[k,['weight','sleep','waist','wake','quality','bodyFat','hip','chest','arm','gripL','gripR'].includes(k)&&fit.has(r,k)?+v:v]).sort(([a],[b])=>a.localeCompare(b)))
+  for(const r of rows){const s=sign(r);counts.set(s,(counts.get(s)||0)+1)}
   const grouped=new Map(),hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))).join('.')
   for(const [s,n] of counts){const h=s.startsWith('[')?await hash(s):s;grouped.set(h,(grouped.get(h)||0)+n)}
+  const originals=new Map()
+  for(const r of data.rows)if(r.origin18){
+   const h=await hash(sign(r))
+   if(h!==r.origin18)originals.set(r.origin18,(originals.get(r.origin18)||0)+1)
+  }
   for(const r of d.rows){
    const h=await hash(sign(r)),n=grouped.get(h)||0
+   if(!n&&originals.get(h)){originals.set(h,originals.get(h)-1);continue}
    if(n){grouped.set(h,n-1);continue}
    rows.push({...r,origin18:h});if(r.kind===0)delete closedDays[r.date]
   }
@@ -1904,7 +1920,7 @@ function normalizeSleep25(r){
 }
 
 const local26=(()=>{
- const version='1.14'
+ const version='1.15'
  let point=null,reg,notice='',broken=false
  const read=name=>new Promise((ok,no)=>{
   const r=db.transaction('vault').objectStore('vault').get(name)
@@ -1957,7 +1973,7 @@ const local26=(()=>{
   return '<details id="local26"><summary>版本与本地保护 · V'+version+'</summary><p id="state26" role="status">'+esc(notice)+'</p>'+btn('local:check','检查更新')+
    '<div id="choices26" '+(reg?.waiting?'':'hidden')+'>'+btn('local:apply','保存快照并更新')+btn('local:later','稍后再说')+'</div><small>稍后再说会保留当前页面。关闭所有窗口后，浏览器可能自动启用新版。</small><p>'+
    (point?'最近快照 · '+esc(new Date(point.at).toLocaleString()):'暂无本机快照')+'</p>'+btn('local:save','保存当前加密快照')+
-   '<small>本机保留一个恢复点。升级、手动保存或替换档案时会更新。清除网站数据可能同时删除快照，请另存完整加密备份。</small>'+recovery()+'</details>'
+   '<small>档案格式 '+compat27.version+' · 本机保留一个恢复点。升级、手动保存或替换档案时会更新。清除网站数据可能同时删除快照，请另存完整加密备份。</small>'+recovery()+'</details>'
  }
  function status(msg,available=false){
   notice=msg
@@ -2001,6 +2017,48 @@ const local26=(()=>{
   })
  }
  return {load,panel,missing,recovery,checked,saved,watch,action,read,version,get broken(){return broken}}
+})()
+
+const compat27=(()=>{
+ // v:13 identifies the encrypted envelope. Each index migrates one payload generation.
+ const steps=[d=>{
+  for(const r of d.rows){
+   normalizeSleep25(r)
+   if(d.source!=='desktop12'&&!r.origin18)continue
+   if(r.kind===0&&!r.slot){
+    const slot=String(r.title||'').split(' · ')[0]
+    if(['早餐','午餐','晚餐','加餐'].includes(slot))r.slot=slot
+   }
+   if(r.kind!==2||r.title!=='身体与睡眠')continue
+   const map={体脂率_pct:['bodyFat',100],左手握力_kg:['gripL',300],右手握力_kg:['gripR',300],醒来次数:['wake',100],睡眠质量_1至5:['quality',5],'围度/胸围':['chest',500],'围度/臀围':['hip',500],'围度/大臂围':['arm',250]}
+   for(const item of String(r.note||'').split(' · ')){
+    const m=/^(.+) (\d+(?:\.\d+)?)$/.exec(item)
+    if(!m||!Object.hasOwn(map,m[1]))continue
+    const [key,max]=map[m[1]],v=+m[2]
+    if(fit.has(r,key)||v>max||key==='quality'&&v<1)continue
+    r[key]=v
+    if(key==='quality'){r.qualityScale=5;normalizeSleep25(r)}
+   }
+  }
+ }]
+ function upgrade(d){
+  const start=d.schemaVersion===undefined?0:d.schemaVersion
+  if(!Number.isInteger(start)||start<0||start>steps.length||d.transferVersion!=null&&![1,2].includes(d.transferVersion))
+   throw Error('档案版本无法识别，请更新应用。原档案未改动。')
+  for(let i=start;i<steps.length;i++){
+   const count=d.rows.length
+   steps[i](d)
+   if(d.rows.length!==count)throw Error('升级前后记录数量不一致，未写入。')
+   d.schemaVersion=i+1
+  }
+  return start!==steps.length
+ }
+ function report(d){
+  if(d.source!=='desktop12')return ''
+  const items=Object.entries(d.skipped||{}).filter(([,n])=>Number.isInteger(n)&&n>0)
+  return items.length?'电脑导出时已跳过 '+items.map(([k,n])=>k+' '+n+' 项').join('、')+'。\n':''
+ }
+ return {upgrade,report,version:steps.length}
 })()
 
 init().catch(fail)
