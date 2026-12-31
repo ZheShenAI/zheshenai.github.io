@@ -100,11 +100,11 @@ async function list28(base,protocol,token){
  for(let page=0;page<12;page++){
   const res=await fetch(url,{headers,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
   if(!res.ok)return postMessage({status:res.status})
-  const raw=await res.json(),rows=raw.data||raw.models
-  if(!Array.isArray(rows))throw Error()
+  const raw=await res.json(),rows=Array.isArray(raw)?raw:raw.data||raw.models
+  if(!Array.isArray(rows))return postMessage({status:404})
   for(const row of rows){
    if(google&&Array.isArray(row.supportedGenerationMethods)&&!row.supportedGenerationMethods.includes('generateContent'))continue
-   const id=String(row.id||row.name||'').replace(/^models\//,'')
+   const id=String(typeof row==='string'?row:row?.id||row?.name||'').replace(/^models\//,'')
    if(/^[\w][\w./:+-]{0,127}$/.test(id)&&!id.includes(token))ids.add(id)
   }
   if(google&&raw.nextPageToken)url.searchParams.set('pageToken',raw.nextPageToken)
