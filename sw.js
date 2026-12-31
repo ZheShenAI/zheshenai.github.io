@@ -1,19 +1,25 @@
 const scope = self.registration.scope
 const prefix = 'zhe13-pages:' + scope + ':'
-const cacheName = prefix + '25'
+const cacheName = prefix + '26'
 const lazyAssets = new Set([new URL('DouyinSansBold.ttf',scope).href])
 const assets = ['index.html', 'fitness.js', 'app.js', 'model.js', 'icon.png', 'app.webmanifest',
   'chibi_wave.webp', 'chibi_full.webp', 'chibi_ok.webp', 'chibi_camera.webp', 'chibi_typing.webp', 'chibi_serious.webp']
   .map(file => new URL(file, scope).href)
 
 self.oninstall = event => event.waitUntil(
-  caches.open(cacheName).then(cache =>
-    cache.addAll(assets.map(url => new Request(url, {cache:'reload', redirect:'error'})))
-  )
+  caches.open(cacheName).then(async cache => {
+    const checks={'index.html':'app.js?v=118','app.js':"const version='1.18'",'fitness.js':'latest(d)'}
+    await Promise.all(assets.map(async url=>{
+      const name=url.split('/').pop(), marker=checks[name]
+      const response=await fetch(marker?url+'?v=118':url,{cache:'reload',redirect:'error'})
+      if(!response.ok||marker&&!(await response.clone().text()).includes(marker))throw Error('Incomplete update')
+      await cache.put(url,response)
+    }))
+  })
 )
 self.onactivate = event => event.waitUntil((async () => {
-  if(await caches.has(prefix+'24')){
-    const old=await caches.open(prefix+'24'),next=await caches.open(cacheName)
+  if(await caches.has(prefix+'25')){
+    const old=await caches.open(prefix+'25'),next=await caches.open(cacheName)
     for(const url of lazyAssets){
       const file=await old.match(url)
       if(file)await next.put(url,file).catch(()=>{})
