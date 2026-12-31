@@ -78,7 +78,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.15</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.16</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>导入旧版档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 从电脑补充导入」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -343,6 +343,7 @@ main.onclick=e=>{
  if(a.startsWith('apple:'))return health19.action(a)
  if(a.startsWith('watch:'))return agent18.action(a.slice(6))
  if(a.startsWith('transfer:'))return move18.action(a.slice(9))
+ if(a.startsWith('pick28:'))return recommend28.action(a)
  if(a.startsWith('route:'))return studio16.action(a.slice(6))
  if(a.startsWith('fit:'))return fit.action(a,e.target.closest('[data-a]'))
  if(a==='1'||a.startsWith('k'))fit.edit=fit.task=null
@@ -465,7 +466,7 @@ function askWorker(payload){
   w.onerror=fail
   w.onmessage=({data:r})=>{
    end()
-   if(r.missing||r.exhausted||r.answer||r.usage)resolve(r)
+   if(Array.isArray(r.ids)||r.missing||r.exhausted||r.answer||r.usage)resolve(r)
    else if(!r.status)fail()
    else reject(Error(r.status===401||r.status===403?'模型服务拒绝访问，请核对密钥与权限':r.status===429?'请求受限，请检查额度或稍后再试':'模型没有返回可用回答，请检查协议和模型'))
   }
@@ -556,9 +557,9 @@ function charge16(p,m,i,o){
  const x=studio16.info(p,m),[a,b]=studio16.reference(p,m,i)
  return (i*(x.in??a)+o*(x.out??b))/1e6
 }
-async function reviewed(messages,images=[]){
+async function reviewed(messages,images=[],testModel){
  const {p}=activeAI(),photo=images.length>0
- const list=studio16.queue(p,photo),free=studio16.free(p,list[0])
+ const list=testModel?(studio16.available(p,testModel)&&(!studio16.ali(p)||studio16.free(p,testModel)||p.routing?.paid)?[testModel]:[]):studio16.queue(p,photo),free=studio16.free(p,list[0])
  if(!list.length)throw Error('未发送。请在「我的 → 模型服务」核对模型、到期日和余量。'+(studio16.ali(p)?'请确认百炼已开启用完即停。':''))
  const preview=messages.map(m=>(m.role==='user'?'我':'哲神')+' · '+m.content).join('\n\n')
  const input=Math.ceil(preview.length*1.1)+images.length*1600,u=monthUsage(),limit=limitYuan()
@@ -794,7 +795,7 @@ const studio16={
    'google-generative-ai':'填写以 /v1beta 结尾的根地址，模型名称请省略 models/ 前缀。'
   }[v]
  },
- async register(f){
+ async register(f,plan){
   const base=checkedBase(f.base.trim()),protocol=f.protocol,models=this.ids(f.model)
   if(!Object.hasOwn(protocols,protocol)||!f.token.trim())throw Error('请检查协议和密钥。')
   if(protocol==='google-generative-ai'&&base.endsWith(':generateContent'))throw Error('请使用不包含模型名称的根地址，如 https://generativelanguage.googleapis.com/v1beta')
@@ -812,6 +813,7 @@ const studio16={
     p.routing={...old.routing,paid:false}
    }
   }
+  if(plan)p=recommend28.apply(p,plan)
   p.consent18=null;p.secret=await sealToken(p,f.token.trim(),key)
   providers[index]=p
   const model=p.routing?.text||(old&&index===data.ai?.index?data.ai.model:p.models[0])
@@ -829,6 +831,7 @@ const studio16={
  info(p,m){return Array.isArray(p.limits)?p.limits.find(x=>x?.model===m)||{}:{}},
  free(p,m){const x=this.info(p,m);return this.ali(p)&&x.stop===true&&!x.blocked&&(!x.until||x.until>=date())&&(x.left==null||x.left>0)},
  queue(p,photo){
+  if(photo&&p.noImage28)return []
   const r=this.config(p),primary=photo?r.image:r.text,second=photo?r.photoBackup:r.backup
   if(!this.ali(p))return [...new Set([primary,...(r.auto?[second]:[])])].filter(m=>this.available(p,m))
   const names=[...new Set([primary,...(r.auto?[second,...this.names,...p.models]:[])])].filter(m=>p.models.includes(m))
@@ -855,11 +858,12 @@ const studio16={
   let h='<details id="modelPanel"><summary>模型服务 · '+(p?esc(r.text):'未配置')+'</summary>'
   if(p){
    h+='<div class="routeStatus"><b>'+esc(p.name)+'</b><small>'+esc(p.base)+'<br>'+esc(protocols[p.protocol])+' · '+(p.secret?'密钥已加密':'未保存密钥')+'</small>'+
-    ['文字','图片'].map((s,i)=>'<p>'+s+'　'+esc(this.queue(p,i)[0]||(ali?'等待确认免费额度':'请核对余量和日期'))+'</p>').join('')+'</div>'
+    (p.quotaDate28?'<small>额度快照 '+esc(p.quotaDate28)+' · 非实时余额</small>':'')+['文字','图片'].map((s,i)=>'<p>'+s+'　'+esc(this.queue(p,i)[0]||(ali?'等待确认免费额度':'请核对余量和日期'))+'</p>').join('')+'</div>'
    if(ai.providers.length>1)h+='<form id="service16"><label>切换服务商<select name="service">'+ai.providers.map((v,i)=>'<option value="'+i+'" '+(v===p?'selected':'')+'>'+esc(v.name+' · '+protocols[v.protocol]+' · '+v.base)+'</option>').join('')+'</select></label>'+submit('切换服务商')+'</form>'
+   h+=recommend28.panel(false)+(p.analysis28?'<p>长期分析建议 · '+esc(p.analysis28)+'</p>'+btn('pick28:old:watch','核对长期分析授权'):'')
    if(ali)h+=btn('route:preset','套用百炼四模型方案')+'<small>文字选 Max，图片选 VL，两款 Omni 备用。沿用已保存的密钥。</small>'
    h+='<details id="addModel17"><summary>添加模型 · 共用当前密钥</summary><form id="add16">'+field('model','模型 ID（多个用逗号分隔）','text','','required maxlength="2048"')+submit('添加模型')+'</form></details>'+
-    '<form id="route16"><h2>模型分工</h2>'+this.select(p,'text','文字 · 对话和计划',r.text)+this.select(p,'image','图片 · 请选择支持看图的模型',r.image)+'<small>同一模型可以兼顾图文。只用文字时，无需测试图片。</small>'
+    '<form id="route16"><h2>模型分工</h2>'+this.select(p,'text','文字 · 对话和计划',r.text)+this.select(p,'image','图片 · 请选择支持看图的模型',r.image)+(p.noImage28?this.toggle('enableImage28','启用已选图片模型',false):'')+'<small>同一模型可以兼顾图文。只用文字时，无需测试图片。</small>'
    if(ali){
     h+='<div class="routeBox">'+this.toggle('prefer','优先使用免费额度',r.prefer)+this.toggle('auto','免费额度耗尽后自动切换',r.auto)+this.select(p,'backup','文字优先备用',r.backup,true)+this.select(p,'photoBackup','图片优先备用',r.photoBackup,true)+
      '<small>先选主模型，再选备用，最后按 Max、VL、Omni Flash、Omni Plus 顺序尝试可用免费模型。仅在同一服务商内切换。</small>'+
@@ -876,14 +880,14 @@ const studio16={
      '<details><summary>余量、期限和单价（选填）</summary>'+field('left'+j,'当前剩余 Token','number',x.left??'','min="0" max="10000000000" step="1" placeholder="留空不限制"')+field('until'+j,'到期日','date',x.until||'')+
      '<small>每百万 Token 参考价。留空使用默认值，短请求输入 ¥'+rateIn+'、输出 ¥'+rateOut+'。</small><div class="grid">'+num('in'+j,'输入 / 元',10000,x.in??'')+num('out'+j,'输出 / 元',10000,x.out??'')+'</div></details></div>'
    }).join('')+submit('保存模型分工和额度')+'</form>'+
-   '<p>保存后测试，只会发送示例内容。</p><div class="grid">'+btn('route:test','测试文字')+(image?btn('route:picture','测试图片'):'')+'</div><p role="status" id="test16"></p>'
+   '<p>保存后测试，只会发送示例内容。</p><div class="grid">'+btn('route:test','测试文字')+(p.analysis28?btn('route:analysis','测试长期分析模型'):'')+(image?btn('route:picture','测试图片'):'')+'</div><p role="status" id="test16"></p>'
   }
   h+='<details id="addService16" ><summary>新增或更新 API</summary><form id="provider" autocomplete="off"><p>准备服务商提供的接口地址、模型 ID 和密钥。仅使用可信的 HTTPS 地址，服务需允许网页直连。</p>'+
    '<details class="preset17"><summary>可选 · 使用常见预设</summary><small>选择后仍可编辑，已填密钥会清空。</small>'+btn('route:ali','百炼 · 四模型快捷配置')+'<div class="grid">'+btn('qwen','千问 Flash')+btn('doubao','豆包 Mini')+'</div></details><input type="hidden" name="preset">'+
    field('alias','服务名称（选填）','text','','maxlength="50" placeholder="如 工作账号"')+'<label>接口协议<select name="protocol">'+Object.entries(protocols).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><small id="hint17">常见兼容接口。通常填写以 /v1 结尾的地址，也可填写完整的 /chat/completions 地址。</small>'+
    field('base','服务商地址 · Base URL','url','','required placeholder="https://api.example.com/v1"')+
-   '<label>模型 ID · 每行一个<textarea name="model" rows="2" required maxlength="2048" placeholder="输入服务商提供的模型 ID"></textarea></label>'+field('token','API Key','password','','required maxlength="4096"')+
-   '<small>密钥加密保存在本机，导出备份也会包含密钥。请勿分享。</small>'+submit('加密保存并选用')+'</form></details>'+(p?btn('chat:remove','移除当前服务商'):'')+'</details>'
+   '<label>模型 ID · 可先留空，填密钥后获取<textarea name="model" rows="2" required maxlength="64000" placeholder="手填或粘贴多个模型 ID"></textarea></label>'+field('token','API Key','password','','required maxlength="4096"')+
+   recommend28.panel(true)+'<small>密钥加密保存在本机，导出备份也会包含密钥。请勿分享。</small>'+submit('加密保存并选用')+'</form></details>'+(p?btn('chat:remove','移除当前服务商'):'')+'</details>'
   return h
  },
  async store(p,index=data.ai.index){
@@ -908,7 +912,7 @@ const studio16={
    const routing={text:f.text,image:f.image||f.text,auto:!!f.auto,prefer:!!f.prefer,paid:!!f.paid,backup:f.backup,photoBackup:f.photoBackup}
    const val=k=>f[k]?Number(f[k]):null
    const limits=p.models.map((model,j)=>({model,stop:!!f['stop'+j],blocked:!!this.info(p,model).blocked&&!f['reset'+j],left:val('left'+j),until:f['until'+j]||'',in:val('in'+j),out:val('out'+j)}))
-   await this.store({...p,routing,limits})
+   await this.store({...p,routing,limits,noImage28:p.noImage28&&!f.enableImage28})
   }
   this.show('已保存')
  },
@@ -928,7 +932,7 @@ const studio16={
    g.fillStyle='red';g.fillRect(0,0,256,256);images.push(c.toDataURL('image/jpeg'))
   }
   let result
-  try{result=await reviewed([{role:'user',content:photo?'请只说出这张图的主要颜色。':'请只回复连接成功。'}],images)}
+  try{result=await reviewed([{role:'user',content:photo?'请只说出这张图的主要颜色。':'请只回复连接成功。'}],images,a==='analysis'?p.analysis28:null)}
   catch(e){document.querySelector('#test16').textContent=e.message;throw e}
   if(result){this.show('测试返回 · '+data.meter.last+' · '+result.slice(0,80))}
  }
@@ -1246,7 +1250,8 @@ const agent18={
  },
  controls(){
   const c=data.watch18||{},enabled=this.granted(),ps=data.ai?.providers||[]
-  const opts=ps.map((p,i)=>!p.secret?'':p.models.map((m,j)=>'<option value="'+i+':'+j+'" '+(p.base===c.base&&p.protocol===c.protocol&&c.model===m?'selected':'')+'>'+esc(m+' · '+p.name)+'</option>').join('')).join('')
+  const suggestion=studio16.current(),useSuggestion=!c.id&&suggestion?.analysis28
+  const opts=ps.map((p,i)=>!p.secret?'':p.models.map((m,j)=>'<option value="'+i+':'+j+'" '+((useSuggestion?p===suggestion&&m===suggestion.analysis28:p.base===c.base&&p.protocol===c.protocol&&c.model===m)?'selected':'')+'>'+esc(m+' · '+p.name)+'</option>').join('')).join('')
   return '<details id="watch18"><summary>长期分析 · '+(enabled?'已授权':c.id?'需重新授权':'关闭')+'</summary><p>仅在档案解锁、联网且应用可见时检查。错过时只补一次。没有新数据不调用，锁定后不再发起请求。</p>'+
    (enabled?btn('watch:pause','暂停自动分析'):'')+'<p id="watchState">'+esc(c.status||'尚未运行')+'</p>'+
    (opts?'<form id="watchForm"><label>独立分析模型<select name="choice" required><option value="">请选择模型</option>'+opts+'</select></label>'+
@@ -1920,7 +1925,7 @@ function normalizeSleep25(r){
 }
 
 const local26=(()=>{
- const version='1.15'
+ const version='1.16'
  let point=null,reg,notice='',broken=false
  const read=name=>new Promise((ok,no)=>{
   const r=db.transaction('vault').objectStore('vault').get(name)
@@ -2059,6 +2064,132 @@ const compat27=(()=>{
   return items.length?'电脑导出时已跳过 '+items.map(([k,n])=>k+' '+n+' 项').join('、')+'。\n':''
  }
  return {upgrade,report,version:steps.length}
+})()
+
+// No credentials or account data in the catalog. Match exact IDs, never fuzzy quota matches.
+const modelGuide28=(()=>{
+ function parse(text,today){
+  const result=new Map(),bad=new Set()
+  function add(id,count,unit,expiry){
+   const left=Math.floor(Number(count.replaceAll(',',''))*({'千':1000,'万':10000,'亿':1e8,'':1}[unit]))
+   const until=expiry.replaceAll('/','-')
+   if(bad.has(id)||result.has(id)||!Number.isSafeInteger(left)||left<=0||until<today||!Number.isFinite(Date.parse(until))||new Date(until).toISOString().slice(0,10)!==until){
+    result.delete(id);bad.add(id);return
+   }
+   result.set(id,{model:id,left,until,stop:false})
+  }
+  const raw=String(text).replaceAll('\u00a0',' ').slice(0,500000)
+  for(const m of raw.matchAll(/(?:^|\s)([A-Za-z][\w.\/:+-]{0,127})\s+(?:[\u4e00-\u9fffA-Za-z,，、 ]{1,36}\s+)?剩(?:余)?\s*([\d,.]+)\s*([千万亿]?)\s*tokens?\s*\/\s*共\s*[\d,.]+\s*[千万亿]?\s*tokens?\s*(\d{4}[/-]\d\d[/-]\d\d)/gi))add(m[1],m[2],m[3],m[4])
+  for(const line of raw.split(/\r?\n/)){
+   const m=/^([A-Za-z0-9][\w.\/:+-]{0,127})\s+(\d+)\s+(\d{4}[/-]\d\d[/-]\d\d)$/.exec(line.trim())
+   if(m)add(m[1],m[2],'',m[3])
+  }
+  return result
+ }
+ function describe(id){
+  const m=id.toLowerCase().replace(/^models\//,'').split('/').pop()
+  if(/embedding|rerank|realtime|audio|tts|asr|whisper|^wan|^qwen-(image|voice|mt)|-live|image-gen|^dall|moderation|^text-embedding|^imagen/.test(m))return ['专用服务，不参与对话分工',0,0,0]
+  if(/ocr/.test(m))return ['文字提取，非通用识图',0,0,0]
+  if(/^qwen3-vl-(plus|flash)(-\d{4}-\d\d-\d\d)?$/.test(m))return ['图像理解，适合餐食与包装',45,m.includes('plus')?100:88,40]
+  if(/^qwen4-max$/.test(m))return ['复杂推理与图文理解',78,94,100]
+  if(/^qwen3[.](7-plus|8-flash)$/.test(m))return ['综合图文助手',m.endsWith('flash')?100:86,84,80]
+  if(/^qwen(3[.](5|6|8))?-(max|plus|flash|turbo)$/.test(m))return ['通用文字与分析',/flash|turbo/.test(m)?94:76,0,m.endsWith('max')?92:70]
+  if(/^qwen3[.](8-omni-flash|5-omni-plus)$/.test(m))return ['多模态候选，建议先测试',60,72,50]
+  if(/^(deepseek-(chat|reasoner|v4[.]?1?-(pro|flash)(-\d{4})?)|glm-5[.][234]|kimi-k3[.]1-pro)$/.test(m))return ['文字与推理候选',/flash|chat/.test(m)?94:74,0,/flash|chat/.test(m)?64:90]
+  if(/^(gpt-4o|gpt-4\.1|gpt-5(?:\.\d)?)(-mini|-nano)?(-\d{4}-\d\d-\d\d)?$|^gemini-(2\.5|3(?:\.1)?)-(flash|pro)(-lite|-preview)?$|^claude-(sonnet|opus|haiku)-4[-.][0-9](-\d{8})?$|^doubao-seed-(1-6|2-0)-(pro|lite|mini|flash)-\d{6}$/.test(m)){
+   const fast=/mini|nano|flash|lite|haiku/.test(m)
+   return ['通用图文候选，建议先测试',fast?96:80,fast?80:90,fast?72:95]
+  }
+  return ['能力待核实，保留手动选择',0,0,0]
+ }
+ function choose(ids,mode,limits){
+  const available=ids.filter(id=>mode!=='free'||limits.has(id))
+  return [1,2,3].map(role=>available.map(id=>{
+   const x=describe(id),v=x[role]
+   return {id,score:!v?0:mode==='best'?v+x[3]*(role===1?2:0.12):v}
+  }).filter(x=>x.score).sort((a,b)=>b.score-a.score)[0]?.id||'')
+ }
+ return {parse,describe,choose}
+})()
+
+const recommend28=(()=>{
+ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
+ const aliSource=p=>/(^|\.)(dashscope|maas)\.aliyuncs\.com$/.test(new URL(p.base).hostname)
+ function panel(fresh){
+  const suffix=fresh?'new':'old'
+  const b=(op,label)=>btn('pick28:'+suffix+':'+op,label)
+  return '<div class="routeBox" id="picker28'+suffix+'"><b>帮我选模型</b><small>先获取清单，或直接分析'+(fresh?'上方输入的':'已保存的')+'模型。推荐在本机完成。</small><div class="grid">'+b('list','获取模型列表')+b('local','本地推荐')+'</div><label>免费额度表（选填）<textarea rows="2" maxlength="500000" placeholder="粘贴百炼免费额度表，或每行填 模型ID 剩余Token YYYY-MM-DD"></textarea></label><small>在百炼免费额度页选 100 条/页，复制整表。仅匹配未过期的正余额 Token。余量为导入快照，不会同步扣费。</small><select aria-label="选择推荐方式"><option value="free">仅有额度</option><option value="balanced">均衡 · 可能付费</option><option value="best">效果优先 · 可能付费</option></select>'+b('refresh','按当前条件筛选')+'<div role="status" class="out28"></div></div>'
+ }
+ const cache=new WeakMap()
+ async function action(a){
+  const [,slot,op]=a.split(':'),fresh=slot==='new',box=document.getElementById('picker28'+slot)
+  const out=box.querySelector('.out28'),form=document.getElementById('provider'),f=Object.fromEntries(new FormData(form))
+  const p=fresh?{base:checkedBase(f.base.trim()),protocol:f.protocol,models:[]}:studio16.current()
+  const ali=aliSource(p),mode=box.querySelector('select').value
+  if(fresh&&!f.base.trim())throw Error('请填写服务地址。')
+  if(!fresh&&op!=='apply'&&op!=='watch'&&document.querySelector('#route16')?.matches(':invalid'))throw Error('请先核对并保存原分工。')
+  let ctx=cache.get(box)
+  const source=p.base+'|'+p.protocol
+  if(op==='watch'){
+   agent18.open()
+   const q=document.querySelector('#watchForm [name=choice]')
+   if(q&&p.models.includes(p.analysis28))q.value=data.ai.index+':'+p.models.indexOf(p.analysis28)
+   return
+  }
+  if(op==='list'||op==='local'){
+   cache.delete(box);out.textContent=''
+   let ids
+   if(op==='list'){
+    const token=fresh?f.token.trim():await openToken(p,key)
+    if(!token)throw Error('请先填写 API Key。')
+    if(!confirm('仅向以下服务查询模型列表，发送 API 密钥，不发送个人档案、照片或对话。请核对地址。\n'+p.base))return
+    out.textContent='正在查询模型…'
+    try{ids=(await askWorker({base:p.base,protocol:p.protocol,token,list28:true})).ids}
+    catch(e){out.textContent='未获取列表。可以粘贴模型 ID 或用电脑导入，再点本地推荐。';throw e}
+  }else ids=fresh?studio16.ids(f.model):p.models
+   ctx={ids:[...new Set(ids)],source};cache.set(box,ctx)
+  }
+  if(!ctx||ctx.source!==source){out.textContent='请先获取模型列表或点击本地推荐。';return}
+  const raw=box.querySelector('textarea').value
+  const limits=raw.trim()?modelGuide28.parse(raw,today()):new Map((p.limits||[]).filter(x=>x.left>0&&x.until>=today()&&!x.blocked).map(x=>[x.model,x]))
+  const free=mode==='free'||ali
+  const ids=ctx.ids.filter(m=>(!free||limits.has(m))&&!studio16.info(p,m).blocked)
+  const picks=modelGuide28.choose(ids,mode,limits)
+  const amount=m=>{const x=limits.get(m);return x?' · '+Number(x.left).toLocaleString()+' Token · '+x.until+' 到期':' · 费用未核实'}
+  const signature=JSON.stringify([source,mode,raw,ids,picks])
+  if(op==='apply'&&ctx.signature===signature){
+   const values=[...box.querySelectorAll('.out28 select')].map(el=>el.value)
+   const [text,image,analysis]=values
+   if(!text||values.some(m=>m&&!ids.includes(m)))throw Error('请选择可用的文字模型。')
+   const selected=[...new Set(values.filter(Boolean))]
+   if(!confirm('应用到 '+p.base+'？\n文字 '+text+'\n图片 '+(image||'不启用')+'\n长期分析 '+(analysis||'暂不选择')+'\n保留已有模型，关闭自动备用。长期分析仅预选，不会自动授权。'+(free?'请另行核实免费保护。':'可能产生费用。')))return
+   const plan={text,image,analysis,selected,limits:selected.filter(m=>limits.has(m)).map(m=>limits.get(m)),freshQuota:!!raw.trim()}
+   if(fresh)return studio16.register({...f,model:selected.join(','),preset:''},plan)
+   await studio16.store(apply(p,plan))
+   studio16.show('已应用推荐。长期分析需单独确认。');return
+  }
+  ctx.signature=signature
+  const count=ctx.ids.length
+  out.innerHTML='<p>共 '+count+' 个 · '+(free?'额度匹配 ':'候选 ')+ids.length+' 个</p>'+(ali?'<small>百炼各方案均只推荐有额度的型号。请先在控制台开启用完即停，再在模型分工中确认。</small>':'')
+  if(!ids.length){out.textContent+=' '+(ali?'百炼仅筛选有额度的模型。请粘贴同一账号的额度表，点击按当前条件筛选。':'未找到匹配项。请补充额度表，或另选推荐方式。');return}
+  const option=(m,k)=>'<option value="'+esc(m)+'" '+(m===picks[k]?'selected':'')+'>'+esc(m+amount(m))+'</option>'
+  const labels=['日常文字','餐食与营养表图片','长期分析']
+  out.innerHTML+=labels.map((label,k)=>{
+   const options=ids.filter(m=>modelGuide28.describe(m)[k+1]>0)
+   return '<label>'+label+'<select><option value="">'+(k?'暂不启用':'请选择')+'</option>'+options.map(m=>option(m,k)).join('')+'</select></label>'
+  }).join('')+'<small>仅按已知型号建议，仍需实际测试。应用会替换分工与备用设置，不会开启付费或自动分析。</small>'+
+   (picks[0]?btn('pick28:'+slot+':apply','应用并保存分工'):'没有已识别的文字模型，可返回手动设置。')+
+   '<div style="max-height:160px;overflow:auto">'+ids.map(m=>'<p>'+esc(m+amount(m))+'<br><small>'+modelGuide28.describe(m)[0]+'</small></p>').join('')+'</div>'
+ }
+ function apply(p,plan){
+  const models=[...new Set([...p.models,...plan.selected])]
+  const limits=models.map(model=>{
+   const prev=studio16.info(p,model),x=plan.limits.find(v=>v.model===model)
+   return {...prev,model,...(x?{left:x.left,until:x.until}:{})}
+  })
+  return {...p,models,limits,analysis28:plan.analysis,noImage28:!plan.image,quotaDate28:plan.freshQuota?today():p.quotaDate28,routing:{text:plan.text,image:plan.image||plan.text,auto:false,prefer:true,paid:false}}
+ }
+ return {panel,action,apply}
 })()
 
 init().catch(fail)

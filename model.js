@@ -1,8 +1,9 @@
 // A short-lived worker, created only after the user confirms the destination and payload.
-self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
+self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing}})=>{
  try{
   const url=new URL(base)
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.href.replace(/\/+$/,'')!==base)throw Error()
+  if(listing)return await list28(base,protocol,token)
   const headers={'Content-Type':'application/json'}
   let endpoint=base,body
   const convert=(m,format)=>!Array.isArray(m.content)?m.content:m.content.map(part=>{
@@ -83,4 +84,32 @@ self.onmessage=async({data:{base,protocol,model,token,messages}})=>{
    output:u.completion_tokens??u.output_tokens??(u.totalTokenCount-u.promptTokenCount)
   }})
  }catch{postMessage({status:0})}
+}
+
+async function list28(base,protocol,token){
+ const google=protocol==='google-generative-ai',claude=protocol==='anthropic-messages'
+ const root=base.replace(/\/(chat\/completions|messages|responses|models)$/,'')
+ const url=new URL(root+(claude&&!root.endsWith('/v1')?'/v1':'')+'/models')
+ const headers={}
+ if(google)headers['x-goog-api-key']=token
+ else if(claude){
+  headers['x-api-key']=token;headers['anthropic-version']='2023-06-01'
+  if(url.hostname==='api.anthropic.com')headers['anthropic-dangerous-direct-browser-access']='true'
+ }else headers.Authorization='Bearer '+token
+ const ids=new Set()
+ for(let page=0;page<12;page++){
+  const res=await fetch(url,{headers,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
+  if(!res.ok)return postMessage({status:res.status})
+  const raw=await res.json(),rows=raw.data||raw.models
+  if(!Array.isArray(rows))throw Error()
+  for(const row of rows){
+   if(google&&Array.isArray(row.supportedGenerationMethods)&&!row.supportedGenerationMethods.includes('generateContent'))continue
+   const id=String(row.id||row.name||'').replace(/^models\//,'')
+   if(/^[\w][\w./:+-]{0,127}$/.test(id)&&!id.includes(token))ids.add(id)
+  }
+  if(google&&raw.nextPageToken)url.searchParams.set('pageToken',raw.nextPageToken)
+  else if(claude&&raw.has_more&&raw.last_id)url.searchParams.set('after_id',raw.last_id)
+  else return postMessage({ids:[...ids]})
+ }
+ throw Error()
 }
