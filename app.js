@@ -79,7 +79,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.19</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.20</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>完整恢复档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 数据管理 → 合并电脑记录」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -374,14 +374,14 @@ async function chatAction(action){
 }
 function askWorker(payload){
  return new Promise((resolve,reject)=>{
-  const w=new Worker('./model.js')
+  const w=new Worker('./model.js?v=120')
   const end=()=>{clearTimeout(timer);w.terminate()}
   const fail=()=>{end();reject(Error('连接未成功。请检查网络、服务地址及服务商是否允许网页直连。'))}
   const timer=setTimeout(fail,120000)
   w.onerror=fail
   w.onmessage=({data:r})=>{
    end()
-   if(Array.isArray(r.ids)||r.missing||r.exhausted||r.answer||r.usage)resolve(r)
+   if(r.balance||Array.isArray(r.ids)||r.missing||r.exhausted||r.answer||r.usage)resolve(r)
    else if(!r.status)fail()
    else reject(Error(r.status===404?'找不到接口，请检查地址和 /v1 路径，或手填模型 ID':r.status===401||r.status===403?'模型服务拒绝访问，请核对密钥与权限':r.status===429?'请求受限，请检查额度或稍后再试':'模型没有返回可用回答，请检查协议和模型'))
   }
@@ -944,7 +944,7 @@ function normalizeSleep25(r){
 }
 
 const local26=(()=>{
- const version='1.19'
+ const version='1.20'
  let point=null,reg,notice='',broken=false
  const read=name=>new Promise((ok,no)=>{
   const r=db.transaction('vault').objectStore('vault').get(name)
@@ -1143,14 +1143,14 @@ const simple=(()=>{
  const old=()=>fit.edit==null?null:data.rows[fit.edit]
  function clear(){snack='';day='';slot='';type=0;review=null;photos=[];editingTemplate=''}
  async function enter(){
-  if(data.review30==='1.19')return draw(0)
-  await save({...data,review30:'1.19'})
+  if(data.review30==='1.20')return draw(0)
+  await save({...data,review30:'1.20'})
   opening=true;draw(4);pages21.show(main.querySelector('#portrait30'));opening=false
  }
  function profile(){
   const s=data.energy||{},delta=Number(s.delta)||0
   const recent=fit.latest(date())
-  return folder('个人画像',`<form id="prefs30">${opening?'<p>V1.19 · 核对你的资料和偏好，已有记录会保留。</p>'+action('later','暂不修改'):''}
+  return folder('个人画像',`<form id="prefs30">${opening?'<p>V1.20 · 核对你的资料和偏好，已有记录会保留。</p>'+action('later','暂不修改'):''}
    ${recent?`<p id="latest30">当前体重 <b>${esc(recent.weight)} kg</b> · ${esc(recent.date)} 实测</p>`:'<small>尚无实测体重，暂用参考体重。</small>'}
    ${field('name','昵称','text',data.name,'maxlength="40"')}
    <div class="grid">${select('sex','性别',['','男','女'],s.sex||(data.sex==='male'?'男':data.sex==='female'?'女':''))}${field('birth','出生日期','date',s.birth||data.birthDate,'max="'+date()+'"')}
@@ -1426,7 +1426,7 @@ const simple=(()=>{
  main.addEventListener('change',e=>{
   const el=e.target,form=el.form,n=el.name
   if(el.id==='metric29'){metric=el.value;draw(0);return}
-  if(el.id==='choices29')form.elements.model.value=el.value
+  if(el.id==='choices29'&&el.value)form.elements.model.value=el.value
   if(el.id==='service29'){providerIndex=+el.value;draw(4);pages21.show(document.querySelector('#modelPanel'));return}
   if(form?.id==='api29'&&['base','protocol','token'].includes(n)){
    form.querySelector('#models29').replaceChildren();form.querySelector('#apiStatus').textContent=''
@@ -1631,7 +1631,7 @@ const simple=(()=>{
    ${field('base','服务地址','url',p?.base||'','required placeholder="https://…/v1"')}
    ${field('token','API Key','password','','placeholder="'+(p?.secret?'留空沿用此地址原密钥':'请输入密钥')+'"')}
    <label>协议<select name="protocol">${Object.entries(protocols).map(([k,v])=>opt(k,v,p?.protocol)).join('')}</select></label>
-   ${btn('s:list','获取模型列表')}<div id="models29"></div>
+   <div class="grid">${btn('s:list','获取模型列表')}${btn('s:balance','查询余额')}</div><div id="models29"></div>
    ${field('model','模型 ID','text',m,'required placeholder="可手动填写"')}
    <small>优先选支持图片的对话模型。调用可能收费。</small><p role="status" id="apiStatus"></p>
    <div class="grid">${btn('s:test','测试连接')}${submit('保存并使用')}</div></form>${p&&index===data.ai?.index?btn('chat:remove','移除当前服务'):''}`,'modelPanel')
@@ -1648,20 +1648,25 @@ const simple=(()=>{
    if(!token)throw Error('请填写该地址的 API Key')
    const model=f.model.trim(),payload={base,protocol:f.protocol,token}
    const same31=!!old?.secret&&token===await openToken(old,key)&&base===old.base
+   if(op==='balance'){
+    if(!['https://api.deepseek.com','https://openrouter.ai'].includes(new URL(base).origin))throw Error('此服务没有已适配的余额接口。请获取列表后导入额度或记录本地预算。')
+    if(!confirm('仅向 '+new URL(base).origin+' 发送密钥查询余额，不发送健康记录。'))return
+    out.textContent=(await askWorker({...payload,balance32:true})).balance;return
+   }
    if(op==='list'){
     box.innerHTML=''
     if(!confirm('仅向 '+base+' 发送密钥查询列表，不发送健康数据。'))return
     out.textContent='正在查询…'
     const {ids}=await askWorker({...payload,list28:true})
     if(!ids?.length)throw Error('服务商返回空列表，可手填模型 ID')
-    rank31.show(form,ids,{...(same31?old:{}),base,protocol:f.protocol})
-    out.textContent='按能力和额度记录排序，类型为初步判断。密钥不能查询免费余额。'
+    rank31.show(form,ids,{...(same31?old:{}),...rank31.sessions.get(form),base,protocol:f.protocol})
+    out.textContent='类型为初步判断。检测通过不代表免费。百炼可粘贴额度表，DeepSeek 和 OpenRouter 可查询共享余额或限额。'
 
 
     return
    }
    if(!model||model===token)throw Error('请选择或填写有效的模型 ID')
-   if(op==='test')return rank31.test(payload,model,form)
+   if(op==='test'||op==='batch'){if(!rank31.sessions.has(form))rank31.sessions.set(form,same31?{...old}:{});return await rank31.test(payload,model,form,op==='batch')}
 
 
 
@@ -1670,7 +1675,7 @@ const simple=(()=>{
    if(old&&!confirm('更新 '+base+' 并改用 '+model+'，额度记录仅供参考，调用可能收费。'))return
    const p={...old,base,protocol:f.protocol,name:old?.name||new URL(base).host,models:[...new Set([model,...(old?.models||[])])],simple29:true,routing:{text:model,image:model,auto:false,paid:true},noImage28:false,consent18:null}
    const session=rank31.sessions.get(form)
-   for(const k of ['catalog31','stats31','quota31','cert31'])p[k]=session?.[k]??(same31?old[k]:undefined)
+   for(const k of ['catalog31','stats31','checks32','stars32','quota31','cert31'])p[k]=session?.[k]??(same31?old[k]:undefined)
    if(!same31)p.limits=[]
    if(session?.quota31)p.models=[...new Set([...p.models,...session.quota31.map(x=>x.id)])]
    p.secret=await sealToken(p,token,key)
@@ -1689,6 +1694,10 @@ const simple=(()=>{
    if(data.preferences?.length)main.querySelector('#question label')?.insertAdjacentHTML('afterend',check('memory','附带个人记忆'))
   }
   if(p===1){updateMeal();preview()}
+  if(p===4){
+   const form=main.querySelector('#api29'),provider=data.ai?.providers[providerIndex??data.ai?.index]
+   if(provider?.catalog31?.length)rank31.show(form,provider.catalog31,provider)
+  }
 
   scrollTo(0,0)
  }
@@ -1759,6 +1768,8 @@ const rank31=(()=>{
   const l=p?.quota31?.find(q=>q.id===id)
   if(!l)return {label:'额度未知',group:1}
   if(l.blocked||l.until<date()||l.left===0)return {label:l.until<date()?'已过期':'已用完',group:2}
+  if(l.uncertain)return {label:'测试用量未知，请刷新',group:1}
+  if(l.local)return {label:'本地预算约 '+l.left.toLocaleString()+' Token',group:1}
   if(!fresh(p))return {label:'记录已过时',group:1}
   return {...l,label:'约 '+l.left.toLocaleString()+' Token · '+l.until+' 到期',group:0}
  }
@@ -1786,72 +1797,143 @@ const rank31=(()=>{
   stats31[i<0?stats31.length:i]={...s,n:s.n+1,ok:s.ok+Number(ok),ms:s.ms+ms,vision:vision||s.vision,text:text||s.text}
   return {...p,stats31}
  }
+
+ function parse32(raw,ids){
+  const rows=new Map(),dups=new Set(),miss=new Set()
+  if(/sk-[A-Za-z0-9]{12,}|Bearer\s+|AccessKeySecret/i.test(raw))throw Error('内容疑似含有密钥，请只粘贴额度表。')
+  const text=raw.normalize('NFKC').replace(/\r/g,'').replace(/(\d),(?=\d{3}\b)/g,'$1')
+  const blocks=text.split(/(?:^|\n)\s*(?=[a-zA-Z][\w.:/-]*[\s,|])/g).filter(x=>x.trim())
+  for(const block of blocks){
+   const m=block.trim().match(/^([A-Za-z0-9][\w.:/-]*)[\s,|]+([\s\S]*)$/)
+   if(!m)continue
+   const [,id,tail]=m
+   const d=tail.match(/(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/)
+   if(!ids.includes(id)){if(d)miss.add(id);continue}
+   if(!d){miss.add(id);continue}
+   const until=d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0')
+   const part=tail.slice(0,d.index).replace(/[|,]/g,' ').trim()
+   const z=part.match(/(?:剩余|剩|可用|余额)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*([千万亿]?)/)||part.match(/^(\d+(?:\.\d+)?)\s*([千万亿]?)\s*(?:tokens?)?(?:\s*\/.*)?$/i)
+   const left=z?Math.floor(+z[1]*({'':1,千:1000,万:1e4,亿:1e8}[z[2]])):/已用尽|已耗尽|已过期/.test(part)?0:NaN
+   if(!Number.isSafeInteger(left)||!Number.isFinite(Date.parse(until))||new Date(until).toISOString().slice(0,10)!==until){miss.add(id);continue}
+   const stop=/(?:^|[\s,|])(?:已开启|开|开启)(?=$|[\s,|])/.test(tail)&&!/未开启|不支持|未开通|已关闭/.test(tail)
+   if(rows.has(id))dups.add(id)
+   rows.set(id,{id,left,until,stop})
+  }
+  for(const id of [...dups,...miss])rows.delete(id)
+  return {rows:[...rows.values()],miss:[...new Set([...dups,...miss])]}
+ }
+ function status32(s,id){
+  const r=s.checks32?.find(x=>x.id===id)
+  return !r?'未检测':Date.now()-r.at>86400000?'检测已过时':r.status
+ }
  function show(form,ids,p){
-  const box=form.querySelector('#models29'),s={...p,catalog31:ids}
+  const box=form.querySelector('#models29'),s={...p,catalog31:[...new Set(ids)]},ali=studio16.ali(p)
   sessions.set(form,s)
-  box.innerHTML=`<label>搜索模型<input type="search" id="search31" placeholder="输入型号或关键词"></label><small id="count31"></small><label>选择模型<select id="choices29"></select></label><small id="info31"></small>
-  ${studio16.ali(p)?`<button type="button" id="quotaBtn31">更新免费额度记录（可选）</button><div hidden id="quotaBox31"><small>从百炼控制台核实后填写。每行依次为模型 ID、剩余 Token、到期日期、用完即停（开或关）。仅作本地估算，24 小时后失效。请勿粘贴密钥。</small><textarea rows="3" placeholder="qwen-vl-plus 800000 2027-01-31 开"></textarea><button type="button" id="apply31">核对并预览排序</button></div>`:''}`
-  const el=id=>box.querySelector('#'+id),choices=el('choices29'),search=el('search31')
+  box.innerHTML=`<label>搜索模型<input type="search" id="search31" placeholder="输入型号或关键词"></label>
+  <select id="filter32" aria-label="筛选模型"><option>全部</option><option>收藏</option><option>图文候选</option><option>图文已通过</option><option>文字已通过</option><option>有额度记录</option><option>有额度且图文通过</option><option>未检测</option><option>异常</option></select>
+  <small id="count31"></small><label>选择模型<select id="choices29"></select></label><small id="info31"></small>
+  <button type="button" id="fav32">收藏当前模型</button>
+  <button type="button" id="quotaBtn31">${ali?'导入百炼额度表':'记录本地 Token 预算'}</button><div hidden id="quotaBox31">
+  <small>${ali?'复制百炼控制台免费额度表。按模型 ID 精确匹配，支持多页一起粘贴。仅记录核对时的值，24 小时后过时。':'按型号填写自设预算，非服务商余额，其他应用的消耗不会同步。'}每行可填：模型 ID、剩余 Token、到期日期${ali?'、用完即停（开或关）':''}。不要粘贴密钥。</small>
+  <textarea rows="4" placeholder="qwen-vl-plus 800000 2027-01-31 开"></textarea><button type="button" id="apply31">核对并导入</button><small id="parse32"></small></div>
+  ${ali?'<button type="button" data-a="s:batch">检测有额度且用完即停的图文候选</button>':''}
+  <small>收藏、导入和检测后请点「保存并使用」。测试结果只代表当时的调用情况。</small>`
+  const el=id=>box.querySelector('#'+id),choices=el('choices29'),search=el('search31'),filter=el('filter32')
   function render(){
-   const list=rank(ids,sessions.get(form)),filtered=list.filter(x=>x.id.toLowerCase().includes(search.value.trim().toLowerCase()))
-   const current=form.elements.model.value
+   const s=sessions.get(form),list=rank(ids,s),stars=s.stars32||[]
+   const filtered=list.filter(x=>{
+    const t=status32(s,x.id),free=x.q.group===0&&ali
+    return x.id.toLowerCase().includes(search.value.trim().toLowerCase())&&[true,stars.includes(x.id),x.group<=2,t==='图文通过',t.includes('通过'),free,free&&t==='图文通过',t==='未检测',!t.includes('通过')&&t!=='未检测'][filter.selectedIndex]
+   })
    choices.replaceChildren()
+   const current=form.elements.model.value.trim()
+   if(!current&&filtered.length)form.elements.model.value=filtered[0].id
    for(const [i,label] of labels.entries()){
     const rows=filtered.filter(x=>x.group===i)
     if(!rows.length)continue
     const group=document.createElement('optgroup');group.label=label+' · '+rows.length
-    for(const x of rows)group.append(new Option(x.id+' · '+x.q.label,x.id))
+    for(const x of rows)group.append(new Option((stars.includes(x.id)?'★ ':'')+x.id+' · '+status32(s,x.id)+' · '+x.q.label,x.id))
     choices.append(group)
    }
-   el('count31').textContent='已排序 '+list.length+' / '+new Set(ids).size+' · 当前显示 '+choices.options.length
+   el('count31').textContent='全部 '+list.length+' · 显示 '+filtered.length+' · 图文通过 '+list.filter(x=>status32(s,x.id)==='图文通过').length+(ali?' · 有额度记录 '+list.filter(x=>x.q.group===0).length:'')
    choices.disabled=!filtered.length
-   if(filtered.some(x=>x.id===current))choices.value=current
-   else if(!filtered.length)choices.selectedIndex=-1
-   choices.onchange=()=>{
-    const x=filtered.find(r=>r.id===choices.value)
-    if(x)form.elements.model.value=x.id
-    el('info31').textContent=x?labels[x.group]+' · '+x.q.label:'没有匹配项，保留原模型'
-   }
-   choices.onchange()
+   choices.value=form.elements.model.value
+   if(choices.selectedIndex<0){choices.prepend(new Option(filtered.length?'请选择以切换模型':'无匹配项',''));choices.value=''}
+   const selected=choices.value,x=filtered.find(x=>x.id===selected)
+   el('info31').textContent=x?labels[x.group]+' · '+status32(s,x.id)+' · '+x.q.label+(x.q.stop?' · 已记录用完即停':''):'当前配置未变更'
+   el('fav32').disabled=!x
+   el('fav32').textContent=stars.includes(selected)?'取消收藏':'收藏当前模型'
   }
-  search.oninput=render
-  if(el('quotaBtn31')){
-   el('quotaBtn31').onclick=()=>el('quotaBox31').hidden=!el('quotaBox31').hidden
-   el('apply31').onclick=()=>{
-    const rows=[],seen=new Set()
-    for(const line of box.querySelector('textarea').value.trim().split(/\n+/)){
-     const [id,left,until,stop,...extra]=line.trim().split(/\s+/)
-     if(!ids.includes(id)||seen.has(id)||!/^\d+$/.test(left)||!Number.isSafeInteger(+left)||!/^\d{4}-\d\d-\d\d$/.test(until)||!Number.isFinite(Date.parse(until))||new Date(until).toISOString().slice(0,10)!==until||!['开','关'].includes(stop)||extra.length){el('info31').textContent='请核对第 '+(rows.length+1)+' 行的型号、数量、日期和开关';return}
-     seen.add(id);rows.push({id,left:+left,until,stop:stop==='开'})
-    }
-    if(!confirm('确认这是当前账号刚核对的剩余额度和用完即停状态？保存后替换原额度记录。控制台设置发生变化可能产生费用。'))return
-    Object.assign(sessions.get(form),{cert31:Date.now(),quota31:rows});search.value='';render()
-    form.querySelector('#apiStatus').textContent='已预览，点击保存并使用后生效'
-   }
+  choices.onchange=()=>{if(choices.value)form.elements.model.value=choices.value;render()}
+  search.oninput=filter.onchange=render
+  el('fav32').onclick=()=>{
+   const s=sessions.get(form),stars=new Set(s.stars32||[]),id=choices.value
+   if(stars.has(id))stars.delete(id);else stars.add(id)
+   s.stars32=[...stars];render()
+  }
+  el('quotaBtn31').onclick=()=>el('quotaBox31').hidden=!el('quotaBox31').hidden
+  el('apply31').onclick=()=>{
+   const area=box.querySelector('textarea'),msg=el('parse32')
+   try{
+    const {rows,miss}=parse32(area.value,ids)
+    msg.textContent='匹配 '+rows.length+' 项，未匹配、重复或无效 '+miss.length+' 项 '+miss.slice(0,5).join('、')
+    if(!rows.length){msg.textContent+='。未修改额度，请检查表格格式。';return}
+    if(!confirm(msg.textContent+'\n'+rows.slice(0,5).map(x=>x.id+' · '+x.left+' · '+x.until+(ali&&x.stop?' · 用完即停':'')).join('\n')+'\n确认替换之前的记录？未匹配项不会沿用旧余额。'))return
+    Object.assign(sessions.get(form),{cert31:Date.now(),quota31:rows.map(x=>({...x,stop:ali&&x.stop,local:!ali}))})
+    area.value='';filter.selectedIndex=0;search.value='';render()
+    msg.textContent+='。已预览，请保存。'
+   }catch(e){area.value='';msg.textContent=e.message}
   }
   render()
  }
- async function test(payload,model,form){
-  if(!confirm('向 '+payload.base+' 发送两次测试请求（文字和随机数字测试图），可能收费。不发送个人记录。'))return
-  const t=Date.now(),ask=content=>askWorker({...payload,model,messages:[{role:'user',content}]})
-  const text=await ask('请只回复 OK')
-  if(!text.answer)throw Error('未通过文字测试，请检查权限、协议或额度')
-  const c=document.createElement('canvas');c.width=300;c.height=130
-  const ctx=c.getContext('2d'),num=String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000)
-  ctx.fillStyle='white';ctx.fillRect(0,0,300,130);ctx.fillStyle='black';ctx.font='bold 78px sans-serif';ctx.fillText(num,48,93)
-  let vision=false
-  try{const r=await ask([{type:'text',text:'只回复图片中的四位数字'},{type:'image_url',image_url:{url:c.toDataURL('image/jpeg')}}]);vision=r.answer?.trim()===num}catch{}
-  const s=sessions.get(form)||{}
-  const tested=record(s,model,Date.now()-t,!!vision,!!vision,true)
-  tested.stats31=tested.stats31.map(x=>x.id===model?{...x,vision:!!vision,imageFailed:!vision}:x)
-  sessions.set(form,tested)
-  const search=form.querySelector('#search31')
-  if(search)search.dispatchEvent(new Event('input'))
-  form.querySelector('#apiStatus').textContent=vision?'文字连接成功 · 读图测试通过':'文字连接成功 · 读图未通过或请求失败'
+ async function probe(payload,model,form){
+  const s=sessions.get(form)||{},t=Date.now()
+  let text=false,vision=false,reason='',spent=0,unknown=false
+  async function ask(content){
+   const r=await askWorker({...payload,model,messages:[{role:'user',content}]})
+   if(r.exhausted)throw Error('免费额度耗尽')
+   if(r.missing)throw Error('模型不存在')
+   if(!r.answer)throw Error('未返回有效结果')
+   const n=r.usage?.input+r.usage?.output
+   if(Number.isSafeInteger(n)&&n>0)spent+=n;else unknown=true
+   return r.answer
+  }
+  try{
+   await ask('请只回复 OK');text=true
+   const c=document.createElement('canvas');c.width=300;c.height=130
+   const ctx=c.getContext('2d'),num=String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000)
+   ctx.fillStyle='white';ctx.fillRect(0,0,300,130);ctx.fillStyle='black';ctx.font='bold 78px sans-serif';ctx.fillText(num,48,93)
+   vision=(await ask([{type:'text',text:'只回复图片中的四位数字'},{type:'image_url',image_url:{url:c.toDataURL('image/jpeg')}}])).trim()===num
+   if(!vision)reason='测试图回答不符'
+  }catch(e){reason=e.message}
+  const status=vision?'图文通过':(text?'文字通过 · ':'')+reason
+  const next=record(s,model,Date.now()-t,vision,vision,text)
+  next.stats31=next.stats31.map(x=>x.id===model?{...x,vision,text,imageFailed:!vision}:x)
+  next.checks32=[...(s.checks32||[]).filter(x=>x.id!==model),{id:model,status,at:Date.now()}]
+  next.quota31=s.quota31?.map(x=>x.id!==model?x:{...x,left:Math.max(0,x.left-spent),blocked:x.blocked||reason==='免费额度耗尽',uncertain:x.uncertain||unknown})
+  sessions.set(form,next);form.querySelector('#search31')?.dispatchEvent(new Event('input'))
+  return status
  }
- return {rank,show,test,fallback,record,sessions,quota}
+ async function test(payload,model,form,batch=false){
+  const out=form.querySelector('#apiStatus'),s=sessions.get(form)
+  const ids=batch&&s?rank(s.catalog31,s).filter(x=>x.group===0&&x.q.stop&&x.q.until>date()).map(x=>x.id):batch?[]:[model]
+  if(!ids.length)throw Error('没有符合条件的图文候选。请先核对余额、到期日期和用完即停状态。')
+  if(!confirm('向 '+payload.base+' 检测 '+ids.length+' 个模型，最多 '+ids.length*2+' 次请求。仅发送测试文字与数字图，消耗 Token，可能收费。额度记录非实时，请核实控制台保护。'))return
+  let ok=0,n=0,stop=false
+  const progress=document.createElement('dialog')
+  if(batch){progress.innerHTML='<p></p><button type="button">完成当前项后停止</button>';progress.onclick=()=>{stop=true};progress.oncancel=()=>{stop=true};document.body.append(progress);progress.showModal()}
+  try{
+   for(const id of ids){
+    if(stop)break
+    if(batch)progress.querySelector('p').textContent=(n+1)+' / '+ids.length+' · '+id
+    const status=await probe(payload,id,form);n++;if(status==='图文通过')ok++
+    out.textContent=(batch?'已测 '+n+' 项，图文通过 '+ok+' 项。':'')+id+' · '+status+'。请保存。'
+    if(/受限|连接未成功/.test(status))break
+   }
+  }finally{progress.remove()}
+ }
+ return {rank,show,test,fallback,record,sessions,quota,parse32}
 })()
-
 
 
 init().catch(fail)

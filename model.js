@@ -1,8 +1,18 @@
 // A short-lived worker, created only after the user confirms the destination and payload.
-self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing}})=>{
+self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing,balance32}})=>{
  try{
   const url=new URL(base)
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.href.replace(/\/+$/,'')!==base)throw Error()
+  if(balance32){
+   const deep=url.origin==='https://api.deepseek.com'
+   if(!deep&&url.origin!=='https://openrouter.ai')throw Error()
+   const res=await fetch(url.origin+(deep?'/user/balance':'/api/v1/key'),{headers:{Authorization:'Bearer '+token},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
+   if(!res.ok)return postMessage({status:res.status})
+   const j=await res.json()
+   const amount=v=>v!=null&&v!==''&&Number.isFinite(+v)?String(+v):'未知'
+   const balance=deep?'账户共享余额 · '+j.balance_infos.map(x=>amount(x.total_balance)+' '+(['USD','CNY'].includes(x.currency)?x.currency:'')+'（赠送 '+amount(x.granted_balance)+'，充值 '+amount(x.topped_up_balance)+'）').join(' / '):j.data.limit_remaining===null?'密钥未设独立限额，账户余额未知':'密钥剩余上限 '+amount(j.data.limit_remaining)+' 美元，非账户余额'
+   return postMessage({balance})
+  }
   if(listing)return await list28(base,protocol,token)
   const headers={'Content-Type':'application/json'}
   let endpoint=base,body
