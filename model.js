@@ -1,5 +1,5 @@
 // A short-lived worker, created only after the user confirms the destination and payload.
-self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing,balance33}})=>{
+self.onmessage=async({data:{base,protocol,model,token,messages,stream35,lookup35,list28:listing,balance33}})=>{
  try{
   const url=new URL(base)
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.href.replace(/\/+$/,'')!==base)throw Error()
@@ -73,6 +73,13 @@ self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing,ba
     break
    default:throw Error()
   }
+  if(stream35){
+   if(protocol==='google-generative-ai')endpoint=endpoint.replace(':generateContent',':streamGenerateContent?alt=sse')
+   else body.stream=true
+   if(lookup35&&protocol==='openai-completions'){
+    body.tools=[{type:'function',function:{name:'health_summary',description:'只在需要用户本人的历史健康数据时查询本地统计。日期格式 YYYY-MM-DD。',parameters:{type:'object',properties:{metric:{type:'string',enum:['weight','sleep','grip','exercise','diet','protein','overview']},start:{type:'string'},end:{type:'string'}},required:['metric']}}}]
+   }
+  }
   if(protocol.startsWith('openai-'))headers.authorization='Bearer '+token
   const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(body),mode:'cors',
     credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
@@ -83,27 +90,74 @@ self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing,ba
    postMessage({status:r.status,exhausted,missing});return
   }
   let result
-  if(body.stream&&r.headers.get('content-type')?.includes('text/event-stream')){
-   let full='',usage,finished=false
-   for(const line of (await r.text()).split(/\r?\n/)){
-    if(!line.startsWith('data:'))continue
-    const raw=line.slice(5).trim()
-    if(!raw)continue
-    if(raw==='[DONE]'){finished=true;break}
-    const chunk=JSON.parse(raw)
-    if(chunk.error)throw Error()
-    const choice=chunk.choices?.[0],delta=choice?.delta?.content
-    if(typeof delta==='string')full+=delta
-    if(choice?.finish_reason==='stop')finished=true
-    if(chunk.usage)usage=chunk.usage
+  let call='',name='',calls36=[]
+  if((body.stream||stream35)&&r.headers.get('content-type')?.includes('text/event-stream')){
+   let full='',usage={},finished=false,buffer='',sent=0,hidden=false
+   const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
+   function emit(final=false){
+    if(full.includes(token)||full.length>64000)throw Error()
+    let n=full.length
+    if(!final)for(let i=1;i<=Math.min(token.length-1,n);i++)if(full.endsWith(token.slice(0,i)))n=full.length-i
+    if(stream35&&n>sent){postMessage({delta35:full.slice(sent,n)});sent=n}
+   }
+   function line(s){
+    if(!s.startsWith('data:'))return
+    const raw=s.slice(5).trim()
+    if(!raw)return
+    if(raw==='[DONE]'){finished=true;return true}
+    const c=JSON.parse(raw)
+    if(c.error||c.type==='response.failed')throw Error()
+    const ch=c.choices?.[0],g=c.candidates?.[0],tool=ch?.delta?.tool_calls?.[0]
+    for(const t of ch?.delta?.tool_calls||[]){
+     const i=t.index??0
+     if(!Number.isInteger(i)||i<0||i>=5)throw Error()
+     const v=calls36[i]??={name:'',arguments:''}
+     v.name+=t.function?.name||'';v.arguments+=t.function?.arguments||''
+     if(v.arguments.length>500)throw Error()
+    }
+    const v=ch?.delta?.content??(c.type==='response.output_text.delta'?c.delta:c.delta?.type==='text_delta'?c.delta.text:g?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join(''))
+    if(typeof v==='string'){
+     for(const part of v){pending+=part
+      if(pending==='<think>'){hidden=true;pending='';continue}
+      if(pending==='</think>'){hidden=false;pending='';continue}
+      if('<think>'.startsWith(pending)||'</think>'.startsWith(pending))continue
+      if(!hidden)full+=pending
+      pending=''
+     }
+     emit()
+    }
+    if(ch?.finish_reason||g?.finishReason||['message_stop','response.completed'].includes(c.type))finished=true
+    Object.assign(usage,c.usage,c.message?.usage,c.response?.usage,c.usageMetadata)
+   }
+   let pending=''
+   outer:while(true){
+    const {done,value}=await reader.read()
+    buffer+=value||''
+    const parts=buffer.split(/\r?\n/)
+    buffer=done?'':parts.pop()
+    for(const s of parts)if(line(s)){await reader.cancel();break outer}
+    if(done)break
    }
    if(!finished)throw Error()
+   if(!hidden)full+=pending
+   emit(true)
    result={choices:[{message:{content:full}}],usage}
   }else result=await r.json()
-  const text=parts=>Array.isArray(parts)?parts.map(p=>typeof p==='string'?p:p?.text||'').join(''):''
+  const fn=result.choices?.[0]?.message?.tool_calls?.map(x=>x.function)||calls36
+  if(lookup35&&fn.length){
+   if(fn.length>5)throw Error()
+   const args=fn.map(x=>{
+    if(x.name!=='health_summary'||typeof x.arguments!=='string'||x.arguments.length>500||x.arguments.includes(token))throw Error()
+    return JSON.parse(x.arguments)
+   })
+   postMessage({lookup35:args,usage:{input:result.usage?.prompt_tokens,output:result.usage?.completion_tokens}})
+   return
+  }
+  const text=parts=>Array.isArray(parts)?parts.map(p=>typeof p==='string'?p:p?.thought||p?.type==='thinking'?'':p?.text||'').join(''):''
   const content=result.choices?.[0]?.message?.content
-  const answer=(typeof content==='string'?content:text(content))||result.output_text||
+  let answer=(typeof content==='string'?content:text(content))||result.output_text||
     result.output?.map(item=>text(item.content)).join('')||text(result.content)||text(result.candidates?.[0]?.content?.parts)
+  if(typeof answer==='string')answer=answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,'')
   if(typeof answer!=='string'||!answer.trim()||answer.includes(token)){postMessage({status:-1});return}
   const u=result.usage||result.usageMetadata||{}
   postMessage({answer:answer.slice(0,64000),usage:{
