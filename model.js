@@ -1,18 +1,35 @@
 // A short-lived worker, created only after the user confirms the destination and payload.
-self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing,balance32}})=>{
+self.onmessage=async({data:{base,protocol,model,token,messages,list28:listing,balance33}})=>{
  try{
   const url=new URL(base)
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.href.replace(/\/+$/,'')!==base)throw Error()
-  if(balance32){
-   const deep=url.origin==='https://api.deepseek.com'
-   if(!deep&&url.origin!=='https://openrouter.ai')throw Error()
-   const res=await fetch(url.origin+(deep?'/user/balance':'/api/v1/key'),{headers:{Authorization:'Bearer '+token},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
-   if(!res.ok)return postMessage({status:res.status})
-   const j=await res.json()
-   const amount=v=>v!=null&&v!==''&&Number.isFinite(+v)?String(+v):'未知'
-   const balance=deep?'账户共享余额 · '+j.balance_infos.map(x=>amount(x.total_balance)+' '+(['USD','CNY'].includes(x.currency)?x.currency:'')+'（赠送 '+amount(x.granted_balance)+'，充值 '+amount(x.topped_up_balance)+'）').join(' / '):j.data.limit_remaining===null?'密钥未设独立限额，账户余额未知':'密钥剩余上限 '+amount(j.data.limit_remaining)+' 美元，非账户余额'
-   return postMessage({balance})
+
+  if(balance33){
+   const origin=url.origin
+   const get=async path=>{
+    const res=await fetch(origin+path,{signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+token},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
+    if(!res.ok)throw Error()
+    return res.json()
+   }
+   const num=x=>{if(!['string','number'].includes(typeof x)||!String(x).trim()||!Number.isFinite(+x))throw Error();return +x}
+   let label,positive
+   if(origin==='https://api.deepseek.com'){
+    const b=await get('/user/balance')
+    positive=b.is_available===true&&b.balance_infos.some(x=>num(x.total_balance)>0)
+    label=b.balance_infos.map(x=>num(x.total_balance)+' '+(['CNY','USD'].includes(x.currency)?x.currency:'')).join(' / ')
+    if(!positive)label+=' · 暂不可用'
+   }else if(['https://api.moonshot.cn','https://api.moonshot.ai'].includes(origin)){
+    const v=num((await get('/v1/users/me/balance')).data.available_balance)
+    label=v+(origin.endsWith('.cn')?' CNY':' USD');positive=v>0
+   }else if(origin==='https://openrouter.ai'){
+    const [b,k]=await Promise.all([get('/api/v1/credits'),get('/api/v1/key')])
+    const v=num(b.data.total_credits)-num(b.data.total_usage),cap=k.data.limit_remaining===null?Infinity:num(k.data.limit_remaining)
+    positive=v>0&&cap>0
+    label=Number(v.toFixed(6))+' USD'+(Number.isFinite(cap)?' · 密钥剩余上限 '+cap+' USD':'')
+   }else throw Error()
+   return postMessage({balance33:{positive,label}})
   }
+
   if(listing)return await list28(base,protocol,token)
   const headers={'Content-Type':'application/json'}
   let endpoint=base,body
