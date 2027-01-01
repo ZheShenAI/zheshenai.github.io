@@ -79,7 +79,7 @@ function login(){
   return
  }
 
- main.innerHTML='<small>神也怕哲神　·　V1.18</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
+ main.innerHTML='<small>神也怕哲神　·　V1.19</small><article>'+mascot('full')+'<h1>我的健康日记</h1><p>档案在本机加密保存<br>无需登录云端</p></article>'+(box?'':local26.missing()+local26.recovery()+restore())+(local26.broken?'':(box?'':'<details id="new26"><summary>首次使用，创建新档案</summary>')+'<section><form autocomplete="off" id="entry">'+field('pw',box?'档案密码':'设置档案密码（至少 10 位）','password','','required minlength="10"')+(box?'':field('again','再次输入密码','password','','required')+'<p>请用独立密码，遗忘后无法找回。清理网站数据或换机前请先备份。</p>')+submit(box?'解锁':'创建本机档案')+'</form></section>'+(box?'':'</details>'))+(box?local26.recovery()+restore():'')+'<small id="ready">'+(offline?'离线资源已就绪':'首次打开请保持联网，等待离线资源就绪')+'</small>'
 }
 function restore(){
  return '<details><summary>完整恢复档案或换机备份</summary><p>电脑端请选择「导出手机加密包」。旧手机请到「我的」导出。</p><p>安卓或 iPhone 请先把文件保存到本机。完整恢复将替换当前档案。已有记录的手机合并电脑版旧包，请解锁后用「我的 → 数据管理 → 合并电脑记录」。</p><form autocomplete="off" id="restore">'+field('file','选择 .z13 加密包','file','','required')+field('pw','导出时设置的密码','password','','required minlength="10"')+submit('核对记录和照片')+'</form><small>仅在本机解密。确认后才会写入。</small></details>'
@@ -454,8 +454,10 @@ function charge16(p,m,i,o){
 }
 async function reviewed(messages,images=[],testModel){
  const {p}=activeAI(),photo=images.length>0
- const list=testModel?(studio16.available(p,testModel)&&(!studio16.ali(p)||studio16.free(p,testModel)||p.routing?.paid)?[testModel]:[]):studio16.queue(p,photo),free=studio16.free(p,list[0])
+ const primary=testModel||studio16.queue(p,photo)[0],free=studio16.free(p,primary)
+ const list=primary?[primary,...rank31.fallback(p,primary)]:[]
  if(!list.length)throw Error('请在「我的 → 模型服务」选择模型并保存。')
+ if(list.length>1&&!confirm('仅在百炼明确返回免费额度耗尽后，允许依次改用以下模型？依据本地核对记录，非实时余额。请先确认控制台用完即停仍开启，否则可能扣费。\\n'+list.slice(1).join('、')))return
  const preview=messages.map(m=>(m.role==='user'?'我':'哲神')+' · '+m.content).join('\n\n')
  const input=Math.ceil(preview.length*1.1)+images.length*1600,u=monthUsage(),limit=limitYuan()
  const cost=Math.max(...list.map(m=>charge16(p,m,input,1200)))
@@ -482,10 +484,12 @@ async function reviewed(messages,images=[],testModel){
  const token=await openToken(p,key)
  for(const model of list){
   const current=studio16.current()
-  if(free&&!studio16.free(current,model))continue
+  if(model!==primary&&!rank31.fallback(current,primary).includes(model))continue
   err.textContent='等待 '+model+' 回复…'
   let result
+  const started31=Date.now()
   try{result=await askWorker({base:checkedBase(p.base),protocol:p.protocol,model,token,messages:payload})}
+  catch(e){await studio16.store(rank31.record(current,model,Date.now()-started31,false));throw e}
   finally{err.textContent=''}
   const update=patch=>({...current,limits:current.models.map(m=>({...studio16.info(current,m),model:m,...(model===m?patch:{})}))})
   if(result.missing){
@@ -494,7 +498,7 @@ async function reviewed(messages,images=[],testModel){
   }
   if(result.exhausted){
    if(!studio16.ali(p))throw Error('服务商拒绝调用，请核对额度。')
-   await studio16.store(update({blocked:true}))
+   await studio16.store({...update({blocked:true}),quota31:[...(current.quota31||[]).filter(x=>x.id!==model),{id:model,blocked:true}]})
    continue
   }
   const {answer,usage}=result
@@ -510,10 +514,15 @@ async function reviewed(messages,images=[],testModel){
   for(const item of [row,u]){item.input+=inputUsed;item.output+=output;item.cost+=delta;item.calls++;if(!actual)item.approx++}
   const left=studio16.info(current,model).left,ai=data.ai,providers=ai.providers.slice()
   if(left!=null)providers[ai.index]=update({left:Math.max(0,left-inputUsed-output)})
-  await save({...data,meter:u,ai:{...ai,providers}})
+  const next31=rank31.record(providers[ai.index],model,Date.now()-started31,true,photo,!photo)
+  next31.quota31=next31.quota31?.map(x=>x.id===model?{...x,left:Math.max(0,(x.left||0)-inputUsed-output)}:x)
+  if(model!==primary){next31.routing={...next31.routing,text:model,image:model};next31.noImage28=false}
+  providers[ai.index]=next31
+  await save({...data,meter:u,ai:{...ai,providers,model:model!==primary?model:ai.model}})
+  if(model!==primary)alert('原模型免费额度已耗尽，已切换至 '+model)
   return answer
  }
- throw Error('可用免费额度已耗尽或过期，已停止。请到「我的 → 模型服务」核对额度，未自动转付费。')
+ throw Error('免费额度已耗尽，未自动转付费。请在「我的 → 模型服务」手动选择或更新免费额度记录。')
 }
 
 const studio16={
@@ -935,7 +944,7 @@ function normalizeSleep25(r){
 }
 
 const local26=(()=>{
- const version='1.18'
+ const version='1.19'
  let point=null,reg,notice='',broken=false
  const read=name=>new Promise((ok,no)=>{
   const r=db.transaction('vault').objectStore('vault').get(name)
@@ -1134,14 +1143,14 @@ const simple=(()=>{
  const old=()=>fit.edit==null?null:data.rows[fit.edit]
  function clear(){snack='';day='';slot='';type=0;review=null;photos=[];editingTemplate=''}
  async function enter(){
-  if(data.review30==='1.18')return draw(0)
-  await save({...data,review30:'1.18'})
+  if(data.review30==='1.19')return draw(0)
+  await save({...data,review30:'1.19'})
   opening=true;draw(4);pages21.show(main.querySelector('#portrait30'));opening=false
  }
  function profile(){
   const s=data.energy||{},delta=Number(s.delta)||0
   const recent=fit.latest(date())
-  return folder('个人画像',`<form id="prefs30">${opening?'<p>V1.18 · 核对你的资料和偏好，已有记录会保留。</p>'+action('later','暂不修改'):''}
+  return folder('个人画像',`<form id="prefs30">${opening?'<p>V1.19 · 核对你的资料和偏好，已有记录会保留。</p>'+action('later','暂不修改'):''}
    ${recent?`<p id="latest30">当前体重 <b>${esc(recent.weight)} kg</b> · ${esc(recent.date)} 实测</p>`:'<small>尚无实测体重，暂用参考体重。</small>'}
    ${field('name','昵称','text',data.name,'maxlength="40"')}
    <div class="grid">${select('sex','性别',['','男','女'],s.sex||(data.sex==='male'?'男':data.sex==='female'?'女':''))}${field('birth','出生日期','date',s.birth||data.birthDate,'max="'+date()+'"')}
@@ -1150,6 +1159,7 @@ const simple=(()=>{
    <h2>每日餐次</h2><div class="grid">${slots.map(m=>`<label class="check"><input name="slots" type="checkbox" value="${m}" ${(data.meals29||slots.slice(0,3)).includes(m)?'checked':''}>${m}</label>`).join('')}</div>
    <div class="grid">${select('direction','热量目标',['亏损','平衡','盈余'],delta<0?'亏损':delta>0?'盈余':'平衡')}${input('diff','差值 kcal / 天',Math.abs(delta),0,Math.max(500,Math.abs(delta)),delta?'required':'disabled')}</div>
    ${input('proteinGoal','每日蛋白质目标 g',data.protein30,1,1000)}
+   ${select('strategy31','免费额度耗尽后',['手动选择','自动切换'],data.strategy31)}<small>自动切换仅限本次预览中列出的同一百炼服务、24 小时内核对过余额且开启用完即停的图文候选。额度来自手动记录，无法实时核实。没有合格候选时停止。</small>
    <label>首页默认趋势<select name="metric">${Object.entries(fields).map(([k,v])=>opt(k,v,data.metric29)).join('')}</select></label>
    <small>成人热量估算需要性别、生日、身高、体重和活动水平。未填的目标不做推算。</small>${submit('保存个人画像')}</form>`,'portrait30')
  }
@@ -1161,7 +1171,7 @@ const simple=(()=>{
   if(history.at(-1)?.slots.join()!==meals.join())history.push({from:history.length?date():'',slots:meals})
   const delta=f.direction==='平衡'?0:Number(f.diff)*(f.direction==='亏损'?-1:1)
   const energy={...data.energy,sex:f.sex,birth:f.birth,w:f.w,h:f.h,activity:f.activity,delta}
-  await save({...data,energy,name:f.name,height:f.h,sex:({男:'male',女:'female'})[f.sex]||'',birthDate:f.birth,weightKg:f.w,protein30:f.proteinGoal,meals29:meals,mealHistory29:history,metric29:f.metric})
+  await save({...data,energy,name:f.name,height:f.h,sex:({男:'male',女:'female'})[f.sex]||'',birthDate:f.birth,weightKg:f.w,strategy31:f.strategy31,protein30:f.proteinGoal,meals29:meals,mealHistory29:history,metric29:f.metric})
   metric=f.metric;draw(0)
  }
  function files(extra){
@@ -1351,7 +1361,7 @@ const simple=(()=>{
   ${type?`<datalist id="library30">${moveNames().map(m=>opt(m,m)).join('')}</datalist><div id="moves30">${moves.map(exercise).join('')}</div>
   <label>动作库<select name="library"><option value="">自定义或搜索动作</option>${Object.entries({...groups,自定义:(data.custom30||[]).join(' ')}).map(([g,x])=>`<optgroup label="${g}">${(g==='自定义'?data.custom30||[]:x.split(' ')).map(n=>opt(n,n)).join('')}</optgroup>`).join('')}</select></label>
   <div class="grid">${action('move','＋ 添加动作')}${action('template',editingTemplate?'更新模板':'保存为模板')}</div>`:''}
-  ${submit('保存训练')}</form>`
+  <div class="save31">${submit('保存训练')}</div></form>`
  }
  async function saveWork(f,template){
   const moves30=type?collect():[],title=f.title.trim()
@@ -1420,6 +1430,7 @@ const simple=(()=>{
   if(el.id==='service29'){providerIndex=+el.value;draw(4);pages21.show(document.querySelector('#modelPanel'));return}
   if(form?.id==='api29'&&['base','protocol','token'].includes(n)){
    form.querySelector('#models29').replaceChildren();form.querySelector('#apiStatus').textContent=''
+   rank31.sessions.delete(form)
   }
   if(n==='direction'){
    const d=form.elements.diff;d.disabled=el.value==='平衡';d.required=!d.disabled;if(d.disabled)d.value=0
@@ -1636,26 +1647,32 @@ const simple=(()=>{
    const token=f.token.trim()||(old?.secret?await openToken(old,key):'')
    if(!token)throw Error('请填写该地址的 API Key')
    const model=f.model.trim(),payload={base,protocol:f.protocol,token}
+   const same31=!!old?.secret&&token===await openToken(old,key)&&base===old.base
    if(op==='list'){
     box.innerHTML=''
     if(!confirm('仅向 '+base+' 发送密钥查询列表，不发送健康数据。'))return
     out.textContent='正在查询…'
     const {ids}=await askWorker({...payload,list28:true})
     if(!ids?.length)throw Error('服务商返回空列表，可手填模型 ID')
-    box.innerHTML='<label>选择模型<select id="choices29">'+ids.map(id=>opt(id,id,model)).join('')+'</select></label>'
-    form.elements.model.value=box.querySelector('select').value
-    out.textContent='共 '+ids.length+' 个模型'
+    rank31.show(form,ids,{...(same31?old:{}),base,protocol:f.protocol})
+    out.textContent='按能力和额度记录排序，类型为初步判断。密钥不能查询免费余额。'
+
+
     return
    }
    if(!model||model===token)throw Error('请选择或填写有效的模型 ID')
-   if(op==='test'){
-    if(!confirm('向 '+base+' 发送密钥和测试文字，可能收费。'))return
-    const res=await askWorker({...payload,model,messages:[{role:'user',content:'回复 OK'}]})
-    if(!res.answer)throw Error(res.exhausted?'额度不足':'请检查模型权限和协议')
-    out.textContent='连接成功';return
-   }
-   if(old&&!confirm('更新 '+base+' 并改用 '+model+'，将取消原有额度筛选，调用可能收费。'))return
+   if(op==='test')return rank31.test(payload,model,form)
+
+
+
+
+
+   if(old&&!confirm('更新 '+base+' 并改用 '+model+'，额度记录仅供参考，调用可能收费。'))return
    const p={...old,base,protocol:f.protocol,name:old?.name||new URL(base).host,models:[...new Set([model,...(old?.models||[])])],simple29:true,routing:{text:model,image:model,auto:false,paid:true},noImage28:false,consent18:null}
+   const session=rank31.sessions.get(form)
+   for(const k of ['catalog31','stats31','quota31','cert31'])p[k]=session?.[k]??(same31?old[k]:undefined)
+   if(!same31)p.limits=[]
+   if(session?.quota31)p.models=[...new Set([...p.models,...session.quota31.map(x=>x.id)])]
    p.secret=await sealToken(p,token,key)
    const index=i<0?ps.length:i
    ps[index]=p
@@ -1721,6 +1738,120 @@ const simple=(()=>{
  document.head.append(style)
  return {planned,enter,files,clear,page,ready,act,api,status,context,submitForm,forms:['meal30','api29','prefs30','state30','work30','review30'],reset(){clear();metric=Object.hasOwn(fields,data.metric29)?data.metric29:'weight';providerIndex=null;slot=''}}
 })()
+
+
+
+const rank31=(()=>{
+ const labels=['图文 · 有额度记录','图文 · 额度未知','图文 · 已用完或过期','文字对话','专用模型','能力待核实']
+ const sessions=new WeakMap()
+ function kind(id){
+  const m=id.toLowerCase().split('/').pop()
+  if(['glm-5.4','kimi-k2.5','kimi-k2.6','kimi-k2.7-code','kimi-k3','kimi-k3.1-pro','qwen3.5-27b','qwen3.5-35b-a3b','qwen3.5-122b-a10b','qwen3.5-397b-a17b','qwen3.6-27b','qwen3.6-35b-a3b','qwen4-35b-a3b'].includes(m))return 1
+  if(/^glm-5(?:\.[123])?$/.test(m))return 3
+  if(/^qwen-(deep-research|doc-)|-character/.test(m))return 4
+  if(/embedding|rerank|ocr|tts|asr|realtime|^wan|^cosyvoice|^paraformer|^qwen-(image|mt|audio|voice)|moderation|translat|caption|speech|video|image-gen|guard|^z-image/.test(m))return 4
+  if(/^qwen(?:[23](?:\.5)?)?-vl-(?:plus|max|flash|[0-9]+b(?:-a\d+b)?-(?:instruct|thinking))(-latest|-\d{4}-\d\d-\d\d)?$|^qwen(?:3\.[5678]|4)-(?:plus|max|flash)(?:-preview|-latest|-\d{4}-\d\d-\d\d)?$|^qwen(?:3(?:\.[58])?)?-omni-(plus|flash)(-latest|-\d{4}-\d\d-\d\d)?$/.test(m))return 1
+  if(/^qwen(?:[23](?:\.5)?)?-(plus|max|flash|turbo|coder|long|\d+b)|^deepseek-(r1|v3|v4|chat|reasoner)|^qwq/.test(m))return 3
+  return 5
+ }
+ const fresh=p=>p?.cert31>0&&Date.now()>=p.cert31&&Date.now()-p.cert31<86400000
+ function quota(p,id){
+  const l=p?.quota31?.find(q=>q.id===id)
+  if(!l)return {label:'额度未知',group:1}
+  if(l.blocked||l.until<date()||l.left===0)return {label:l.until<date()?'已过期':'已用完',group:2}
+  if(!fresh(p))return {label:'记录已过时',group:1}
+  return {...l,label:'约 '+l.left.toLocaleString()+' Token · '+l.until+' 到期',group:0}
+ }
+ function rank(ids,p){
+  const unique=[...new Set(ids)]
+  const list=unique.map(id=>{
+   const stat=p?.stats31?.find(s=>s.id===id),q=quota(p,id),k=kind(id)
+   const vision=stat?.vision?1:stat?.imageFailed?0:k===1?.65:.5,text=stat?.text?1:.5
+   const rem=q.group===0?Math.min(1,Math.log10(1+q.left)/6):0
+   const urgency=q.group===0?1/(1+Math.max(0,(Date.parse(q.until)-Date.parse(date()))/86400000)/30):0
+   const reliability=stat?.n?(stat.ok/stat.n)/(1+stat.ms/stat.n/15000):.5
+   const group=k===4?4:stat?.imageFailed?5:stat?.vision&&stat.text||k===1?q.group:k
+   return {id,q,group,score:35*vision+20*text+20*rem+15*urgency+10*reliability}
+  }).sort((a,b)=>a.group-b.group||b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0))
+  const check=new Set(list.map(x=>x.id))
+  if(check.size!==unique.length||!unique.every(x=>check.has(x)))throw Error('模型清单核对失败')
+  return list
+ }
+ function fallback(p,primary){
+  if(!studio16.ali(p)||!fresh(p)||data.strategy31!=='自动切换')return []
+  return rank(p.catalog31||[],p).filter(x=>x.group===0&&x.q.stop&&x.q.until>date()&&x.id!==primary).map(x=>x.id)
+ }
+ function record(p,id,ms,ok,vision=false,text=false){
+  const stats31=[...(p.stats31||[])],i=stats31.findIndex(x=>x.id===id),s=stats31[i]||{id,n:0,ok:0,ms:0}
+  stats31[i<0?stats31.length:i]={...s,n:s.n+1,ok:s.ok+Number(ok),ms:s.ms+ms,vision:vision||s.vision,text:text||s.text}
+  return {...p,stats31}
+ }
+ function show(form,ids,p){
+  const box=form.querySelector('#models29'),s={...p,catalog31:ids}
+  sessions.set(form,s)
+  box.innerHTML=`<label>搜索模型<input type="search" id="search31" placeholder="输入型号或关键词"></label><small id="count31"></small><label>选择模型<select id="choices29"></select></label><small id="info31"></small>
+  ${studio16.ali(p)?`<button type="button" id="quotaBtn31">更新免费额度记录（可选）</button><div hidden id="quotaBox31"><small>从百炼控制台核实后填写。每行依次为模型 ID、剩余 Token、到期日期、用完即停（开或关）。仅作本地估算，24 小时后失效。请勿粘贴密钥。</small><textarea rows="3" placeholder="qwen-vl-plus 800000 2027-01-31 开"></textarea><button type="button" id="apply31">核对并预览排序</button></div>`:''}`
+  const el=id=>box.querySelector('#'+id),choices=el('choices29'),search=el('search31')
+  function render(){
+   const list=rank(ids,sessions.get(form)),filtered=list.filter(x=>x.id.toLowerCase().includes(search.value.trim().toLowerCase()))
+   const current=form.elements.model.value
+   choices.replaceChildren()
+   for(const [i,label] of labels.entries()){
+    const rows=filtered.filter(x=>x.group===i)
+    if(!rows.length)continue
+    const group=document.createElement('optgroup');group.label=label+' · '+rows.length
+    for(const x of rows)group.append(new Option(x.id+' · '+x.q.label,x.id))
+    choices.append(group)
+   }
+   el('count31').textContent='已排序 '+list.length+' / '+new Set(ids).size+' · 当前显示 '+choices.options.length
+   choices.disabled=!filtered.length
+   if(filtered.some(x=>x.id===current))choices.value=current
+   else if(!filtered.length)choices.selectedIndex=-1
+   choices.onchange=()=>{
+    const x=filtered.find(r=>r.id===choices.value)
+    if(x)form.elements.model.value=x.id
+    el('info31').textContent=x?labels[x.group]+' · '+x.q.label:'没有匹配项，保留原模型'
+   }
+   choices.onchange()
+  }
+  search.oninput=render
+  if(el('quotaBtn31')){
+   el('quotaBtn31').onclick=()=>el('quotaBox31').hidden=!el('quotaBox31').hidden
+   el('apply31').onclick=()=>{
+    const rows=[],seen=new Set()
+    for(const line of box.querySelector('textarea').value.trim().split(/\n+/)){
+     const [id,left,until,stop,...extra]=line.trim().split(/\s+/)
+     if(!ids.includes(id)||seen.has(id)||!/^\d+$/.test(left)||!Number.isSafeInteger(+left)||!/^\d{4}-\d\d-\d\d$/.test(until)||!Number.isFinite(Date.parse(until))||new Date(until).toISOString().slice(0,10)!==until||!['开','关'].includes(stop)||extra.length){el('info31').textContent='请核对第 '+(rows.length+1)+' 行的型号、数量、日期和开关';return}
+     seen.add(id);rows.push({id,left:+left,until,stop:stop==='开'})
+    }
+    if(!confirm('确认这是当前账号刚核对的剩余额度和用完即停状态？保存后替换原额度记录。控制台设置发生变化可能产生费用。'))return
+    Object.assign(sessions.get(form),{cert31:Date.now(),quota31:rows});search.value='';render()
+    form.querySelector('#apiStatus').textContent='已预览，点击保存并使用后生效'
+   }
+  }
+  render()
+ }
+ async function test(payload,model,form){
+  if(!confirm('向 '+payload.base+' 发送两次测试请求（文字和随机数字测试图），可能收费。不发送个人记录。'))return
+  const t=Date.now(),ask=content=>askWorker({...payload,model,messages:[{role:'user',content}]})
+  const text=await ask('请只回复 OK')
+  if(!text.answer)throw Error('未通过文字测试，请检查权限、协议或额度')
+  const c=document.createElement('canvas');c.width=300;c.height=130
+  const ctx=c.getContext('2d'),num=String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000)
+  ctx.fillStyle='white';ctx.fillRect(0,0,300,130);ctx.fillStyle='black';ctx.font='bold 78px sans-serif';ctx.fillText(num,48,93)
+  let vision=false
+  try{const r=await ask([{type:'text',text:'只回复图片中的四位数字'},{type:'image_url',image_url:{url:c.toDataURL('image/jpeg')}}]);vision=r.answer?.trim()===num}catch{}
+  const s=sessions.get(form)||{}
+  const tested=record(s,model,Date.now()-t,!!vision,!!vision,true)
+  tested.stats31=tested.stats31.map(x=>x.id===model?{...x,vision:!!vision,imageFailed:!vision}:x)
+  sessions.set(form,tested)
+  const search=form.querySelector('#search31')
+  if(search)search.dispatchEvent(new Event('input'))
+  form.querySelector('#apiStatus').textContent=vision?'文字连接成功 · 读图测试通过':'文字连接成功 · 读图未通过或请求失败'
+ }
+ return {rank,show,test,fallback,record,sessions,quota}
+})()
+
 
 
 init().catch(fail)
